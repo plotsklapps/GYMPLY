@@ -16,6 +16,11 @@ class DonationModal extends SignalWidget {
   static const String _termsOfServiceUrl =
       'https://github.com/plotsklapps/GYMPLY/blob/master/TERMS_OF_SERVICE.md';
 
+  // Web PWA ONLY (never rendered or compiled into iOS/Android store builds).
+  // Fill in 'https://github.com/sponsors/plotsklapps' once GitHub Sponsors
+  // approval is live to enable the voluntary gift button on the PWA.
+  static const String _webGithubSponsorsUrl = '';
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -64,139 +69,177 @@ class DonationModal extends SignalWidget {
                   color: theme.colorScheme.secondary,
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  isIOS
-                      ? 'GYMPLY. is 100% free, private, and open-source.\n\n'
-                            'Your supporter subscription helps cover '
-                            'development costs and keeps the project alive '
-                            'without ever adding ads or selling your data.'
-                      : 'GYMPLY. is 100% free, private, and open-source.\n\n'
-                            'Your donations help cover development costs and '
-                            'keep the project alive without ever adding ads '
-                            'or selling your data.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-
-                // --- SUPPORTER PERK HIGHLIGHT ---
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withAlpha(80),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: theme.colorScheme.primary.withAlpha(50),
-                    ),
+                if (kIsWeb) ...<Widget>[
+                  Text(
+                    'GYMPLY. on the Web is 100% free, private, and '
+                    'open-source — with no account and no ads.\n\n'
+                    'Supporter perks (50+ Themes, 50+ Fonts & Auto Cloud Sync) '
+                    'are available via the native Android (Google Play) and '
+                    'iOS (App Store) apps.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        IconUtils.sparkles,
-                        color: theme.colorScheme.primary,
+                  if (_webGithubSponsorsUrl.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          await launchUrl(
+                            Uri.parse(_webGithubSponsorsUrl),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                        icon: const Icon(IconUtils.heart),
+                        label: const Text('SEND A GIFT VIA GITHUB SPONSORS'),
                       ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          'You get: 50+ Themes, 50+ Fonts & Auto Cloud Sync!',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.onPrimaryContainer,
-                            fontWeight: FontWeight.bold,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'This is a voluntary gift to help cover development '
+                      'costs and does not unlock extra perks in the Web app.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                ] else ...<Widget>[
+                  Text(
+                    isIOS
+                        ? 'GYMPLY. is 100% free, private, and open-source.\n\n'
+                              'Your supporter subscription helps cover '
+                              'development costs and keeps the project alive '
+                              'without ever adding ads or selling your data.'
+                        : 'GYMPLY. is 100% free, private, and open-source.\n\n'
+                              'Your donations help cover development costs and '
+                              'keep the project alive without ever adding ads '
+                              'or selling your data.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // --- SUPPORTER PERK HIGHLIGHT ---
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer.withAlpha(80),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: theme.colorScheme.primary.withAlpha(50),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          IconUtils.sparkles,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            'You get: 50+ Themes, 50+ Fonts & Auto Cloud Sync!',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                if (!isAvailable)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      isIOS
-                          ? 'Subscriptions are currently unavailable. '
-                                'Please ensure you have an active App Store '
-                                'connection.'
-                          : 'Donations are currently unavailable. '
-                                'Please ensure you have a working Google Play '
-                                'connection.',
+                  if (!isAvailable)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        isIOS
+                            ? 'Subscriptions are currently unavailable. '
+                                  'Please ensure you have an active App Store '
+                                  'connection.'
+                            : 'Donations are currently unavailable. '
+                                  'Please ensure you have a working Google '
+                                  'Play connection.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    )
+                  else if (isLoading)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: CircularProgressIndicator(),
+                    )
+                  else if (products.isEmpty)
+                    Column(
+                      children: <Widget>[
+                        const Text('No products found in the store.'),
+                        const SizedBox(height: 16),
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            await donationService.fetchProducts();
+                          },
+                          child: const Text('RETRY'),
+                        ),
+                      ],
+                    )
+                  else ...<Widget>[
+                    ...products.map(
+                      (ProductDetails p) => _ProductTile(product: p),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await donationService.restorePurchases();
+                    },
+                    icon: const Icon(IconUtils.sync),
+                    label: const Text('RESTORE PURCHASES'),
+                  ),
+                  if (isIOS) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Payment will be charged to your Apple ID account at '
+                      'confirmation of purchase. Subscription automatically '
+                      'renews unless cancelled at least 24 hours before the '
+                      'end of the current period. Manage or cancel anytime in '
+                      'your Apple ID Account Settings.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: theme.colorScheme.error),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  )
-                else if (isLoading)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(),
-                  )
-                else if (products.isEmpty)
-                  Column(
-                    children: <Widget>[
-                      const Text('No products found in the store.'),
-                      const SizedBox(height: 16),
-                      FilledButton.tonal(
-                        onPressed: () async {
-                          await donationService.fetchProducts();
-                        },
-                        child: const Text('RETRY'),
-                      ),
-                    ],
-                  )
-                else ...<Widget>[
-                  ...products.map(
-                    (ProductDetails p) => _ProductTile(product: p),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: () async {
-                    await donationService.restorePurchases();
-                  },
-                  icon: const Icon(IconUtils.sync),
-                  label: const Text('RESTORE PURCHASES'),
-                ),
-                if (isIOS) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Payment will be charged to your Apple ID account at '
-                    'confirmation of purchase. Subscription automatically '
-                    'renews unless cancelled at least 24 hours before the '
-                    'end of the current period. Manage or cancel anytime in '
-                    'your Apple ID Account Settings.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    const SizedBox(height: 4),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      children: <Widget>[
+                        TextButton(
+                          onPressed: () async {
+                            await launchUrl(
+                              Uri.parse(_privacyPolicyUrl),
+                              mode: LaunchMode.externalApplication,
+                            );
+                          },
+                          child: const Text('Privacy Policy'),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            await launchUrl(
+                              Uri.parse(_termsOfServiceUrl),
+                              mode: LaunchMode.externalApplication,
+                            );
+                          },
+                          child: const Text('Terms of Service'),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    children: <Widget>[
-                      TextButton(
-                        onPressed: () async {
-                          await launchUrl(
-                            Uri.parse(_privacyPolicyUrl),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        },
-                        child: const Text('Privacy Policy'),
-                      ),
-                      TextButton(
-                        onPressed: () async {
-                          await launchUrl(
-                            Uri.parse(_termsOfServiceUrl),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        },
-                        child: const Text('Terms of Service'),
-                      ),
-                    ],
-                  ),
+                  ],
+                  const SizedBox(height: 16),
                 ],
-                const SizedBox(height: 16),
               ],
             ),
           ),
