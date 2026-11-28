@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.9+98] - 2026-11-28
+- **Cross-Device Automatic Cloud Backup Sync (Supporter Perk):**
+  - **Native Cloud Storage:** Added `CloudSyncService` supporting **iCloud Drive** (`CloudDocuments`, `iCloud.dev.plotsklapps.gymply`) on iOS/iPadOS via a native Swift `ICloudDriveManager` (`NSFileCoordinator`) and **Google Drive** (hidden `drive.appdata` folder) on Android via `google_sign_in` (`^7.2.0`) and `http` (`^1.6.0`).
+  - **Safe Snapshots & Restore:** Added `createCloudSnapshotBytes()` and `applyCloudRestoreBytes()` to `BackupService` for non-destructive live backups, empty-device overwrite protection, 10-second debounced auto-uploads, and automatic lifecycle pull/push syncing while preserving local onboarding and supporter state.
+  - **Cloud Sync UI & Onboarding:** Added `CloudSyncModal`, official Apple iCloud & Google sign-in buttons (`CloudSyncButton`), `MenuModal` integration, and a transparent Onboarding Slide 5 featuring a prominent *"Skip — Continue Free & Offline"* option (Android & iOS only).
+- **iOS Live Activities & Dynamic Island Refinements:**
+  - Replaced system symbol icons with the custom `GymplyIcon` asset across Lock Screen and Dynamic Island views in `GymplyLiveActivityWidget.swift`.
+  - Added current exercise name display (`exerciseName`), static interval/auto-interval schema display (`segmentDetail`), count-up Stopwatch support (`segmentStartTime`), and ActivityKit update deduplication across `GymplyTimerAttributes.swift`, `AppDelegate.swift`, `LiveActivityService`, and `NotificationService`.
+  - Refined Dynamic Island and Lock Screen visual hierarchy with `.monospacedDigit()` typography, clustered branding alignment, clean padding, and `staleDate` handling for expired timers.
+  - Improved timer accuracy by passing `totalStartTime` and computing start/end timestamps prior to updating running state signals across timer services.
+- **iOS Background Timers, Auto-Interval Alerts & Native Audio Ducking:**
+  - Added pre-scheduled alternating local notification batches (up to 64 alerts) for Auto-Interval sequences (`NotificationService.scheduleAutoIntervalAlerts`) and 2-alert scheduling for single intervals on iOS.
+  - Implemented iOS background periodic tick suspension, overdue-tick safety nets, exact multi-round set catch-up upon app resume, and Hive-persisted OS-kill recovery (`ios_interval_state`) across `IntervalTimer` and `RestTimer`.
+  - Replaced iOS timer bell playback with a native Swift `AVAudioPlayer` (`NativeTimerBellPlayer`) using `.mixWithOthers` and `.duckOthers` with explicit `AVAudioSession` deactivation (`.notifyOthersOnDeactivation`) so background music apps (such as Spotify) seamlessly return to full volume.
+- **App Store Subscriptions, PWA Support & Documentation:**
+  - Updated `DonationService` and `DonationModal` for iOS App Store Guideline 3.1.2 compliance: skipped automatic `restorePurchases()` at launch to prevent unsolicited Apple ID prompts, handled canceled/errored StoreKit transactions without revoking active supporter status, and added auto-renewal disclosures with **Privacy Policy** and **Terms of Service** links.
+  - Added a dedicated Web PWA view (`kIsWeb`) in `DonationModal` keeping the web app 100% free and independent from native app store subscriptions.
+  - Created `TERMS_OF_SERVICE.md`, updated `PRIVACY_POLICY.md` (covering iOS permissions, in-app subscriptions, Google Drive `drive.appdata` Limited Use, and iCloud Drive), and refreshed `README.md` with multi-platform details, Supporter perks, and the 4,000+ exercise library.
+  - Cleaned up notification permission text in `permission_modal.dart` and backup sync subtitle copy in `menu_modal.dart`.
+- **iOS & Android Build Configuration & Dependencies:**
+  - Removed legacy CocoaPods files in favor of Swift Package Manager in `Runner.xcodeproj`, synced `GymplyLiveActivityExtension` marketing/build versions with `Generated.xcconfig`, set its deployment target to iOS 17.0, configured iCloud entitlements (`Runner.entitlements`), and added `ITSAppUsesNonExemptEncryption = false` alongside full-screen/status-bar settings in `ios/Runner/Info.plist`.
+  - Upgraded Android Gradle Plugin (AGP) to `9.3.1` and Gradle wrapper to `9.5.0`.
+  - Upgraded dependencies including `hive_ce` (`2.24.0`), `hive_ce_flutter` (`2.6.0`), `flutter_svg`, `file_picker`, `android_file_picker`, `flutter_local_notifications`, `image_picker_ios`, `jni`, `jni_flutter`, and `shared_preferences_foundation`, and added `google_sign_in` (`^7.2.0`) and `http` (`^1.6.0`).
+  - Bumped project version to `0.0.9+98` in `pubspec.yaml`.
+
 ## [0.0.9+96] - 2026-11-19
 - **iOS Compatibility & App Store Readiness:**
   - **Restore Purchases & IAP:** Added purchase restoration via `DonationService.restorePurchases()` and a dedicated *"RESTORE PURCHASES"* button in `DonationModal` to comply with App Store Guideline 3.1.1. Added handling for pending purchase transactions and platform-specific messaging for store availability.
