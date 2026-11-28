@@ -171,7 +171,7 @@ class MenuModal extends SignalWidget {
                     ),
                     subtitle: Text(
                       !isSupporter
-                          ? 'Automatic backup sync (Supporter perk)'
+                          ? 'Automatic backup sync'
                           : isCloudEnabled
                           ? 'Active • Syncs automatically'
                           : 'Off • Tap to enable automatic sync',
