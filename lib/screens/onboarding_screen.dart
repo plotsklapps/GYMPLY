@@ -1,8 +1,13 @@
+import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/permission_modal.dart';
+import 'package:gymply/services/cloudsync_service.dart';
+import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/cloudsync_button.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:signals/signals_flutter.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -16,6 +21,10 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPageIndex = 0;
+
+  bool get _hasCloudSyncSlide => cloudSyncService.isPlatformSupported;
+  int get _pageCount => _hasCloudSyncSlide ? 5 : 4;
+  int get _lastPageIndex => _pageCount - 1;
 
   @override
   void dispose() {
@@ -37,6 +46,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (mounted && Navigator.canPop(context)) {
       Navigator.pop(context);
     }
+  }
+
+  Future<void> _onConnectCloudSyncPressed() async {
+    if (!donationService.sIsSupporter.value) {
+      await ModalService.showModal(
+        context: context,
+        child: const DonationModal(),
+      );
+      if (!mounted || !donationService.sIsSupporter.value) return;
+    }
+
+    await cloudSyncService.enableAndConnect();
   }
 
   @override
@@ -160,6 +181,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         'securely.\n\n'
                         'This is entirely optional.',
                   ),
+                  // SLIDE 5: Optional Cloud Sync (Android / iOS only).
+                  if (_hasCloudSyncSlide)
+                    _CloudSyncOnboardingSlide(
+                      onConnectPressed: _onConnectCloudSyncPressed,
+                      onSkipPressed: _onSkipOrDone,
+                    ),
                 ],
               ),
             ),
@@ -183,7 +210,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
                   // Page Indicator.
                   Row(
-                    children: List<Widget>.generate(4, (int index) {
+                    children: List<Widget>.generate(_pageCount, (int index) {
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -202,7 +229,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   // Next/Done Button.
                   TextButton(
                     onPressed: () async {
-                      if (_currentPageIndex == 3) {
+                      if (_currentPageIndex == _lastPageIndex) {
                         await _onSkipOrDone();
                       } else {
                         await _pageController.nextPage(
@@ -212,7 +239,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       }
                     },
                     child: Text(
-                      _currentPageIndex == 3 ? 'FINISH' : 'NEXT',
+                      _currentPageIndex == _lastPageIndex ? 'FINISH' : 'NEXT',
                       style: textTheme.bodyLarge?.copyWith(
                         color: theme.colorScheme.secondary,
                         fontWeight: FontWeight.bold,
@@ -271,6 +298,149 @@ class OnboardingSlide extends StatelessWidget {
           ...?actions,
           const Spacer(),
         ],
+      ),
+    );
+  }
+}
+
+class _CloudSyncOnboardingSlide extends SignalWidget {
+  const _CloudSyncOnboardingSlide({
+    required this.onConnectPressed,
+    required this.onSkipPressed,
+  });
+
+  final Future<void> Function() onConnectPressed;
+  final Future<void> Function() onSkipPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final TextTheme textTheme = theme.textTheme;
+    final bool isSyncing = cloudSyncService.sIsSyncing.value;
+    final bool isConnected = cloudSyncService.sIsConnected.value;
+    final bool isEnabled = cloudSyncService.sIsEnabled.value;
+    final bool isSupporter = donationService.sIsSupporter.value;
+    final String provider = cloudSyncService.providerName;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              isEnabled && isConnected
+                  ? IconUtils.cloudDone
+                  : IconUtils.cloudSync,
+              size: 80,
+              color: colorScheme.secondary,
+            ),
+            const SizedBox(height: 28),
+            Text(
+              'OPTIONAL CLOUD SYNC',
+              style: textTheme.displaySmall ?? textTheme.headlineMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No sign-in is required to use GYMPLY.\n'
+              'All workout features and manual .zip backups are 100% free '
+              'and work completely offline.',
+              style: textTheme.bodyLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withAlpha(110),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withAlpha(80),
+                ),
+              ),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        IconUtils.sparkles,
+                        size: 18,
+                        color: colorScheme.secondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'PAID SUPPORTER PERK',
+                        style: textTheme.labelLarge?.copyWith(
+                          color: colorScheme.secondary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Active Supporters (monthly or yearly) unlock automatic '
+                    '$provider backup sync across devices, plus 50+ Themes '
+                    'and 50+ Fonts. Your data stays strictly in your own '
+                    '$provider account.',
+                    style: textTheme.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (isEnabled && isConnected)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Icon(IconUtils.check, color: colorScheme.secondary),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$provider Sync Enabled',
+                    style: textTheme.titleSmall?.copyWith(
+                      color: colorScheme.secondary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              )
+            else ...<Widget>[
+              CloudSyncConnectButton(
+                isLoading: isSyncing,
+                onPressed: onConnectPressed,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: isSyncing ? null : onSkipPressed,
+                  child: Text(
+                    'Skip — Continue Free & Offline',
+                    style: textTheme.titleSmall?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isSupporter
+                    ? 'You are a Supporter — tap above to sync now, or skip.'
+                    : 'Not a Supporter yet? Tapping $provider opens Supporter '
+                          'options (or Restore Purchases).',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

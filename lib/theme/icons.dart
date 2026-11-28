@@ -61,6 +61,10 @@ class IconUtils {
   static const IconData copy = Icons.copy;
   static const IconData save = Icons.save_outlined;
   static const IconData sync = Icons.sync_outlined;
+  static const IconData cloud = Icons.cloud_outlined;
+  static const IconData cloudDone = Icons.cloud_done_outlined;
+  static const IconData cloudOff = Icons.cloud_off_outlined;
+  static const IconData cloudSync = Icons.cloud_sync_outlined;
   static const IconData download = Icons.download_outlined;
   static const IconData install = Icons.install_mobile_outlined;
   static const IconData upload = Icons.upload_outlined;

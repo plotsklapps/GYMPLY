@@ -2,10 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:gymply/modals/about_modal.dart';
 import 'package:gymply/modals/appsettings_modal.dart';
 import 'package:gymply/modals/bodymetrics_modal.dart';
+import 'package:gymply/modals/cloudsync_modal.dart';
 import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/restorebackup_modal.dart';
 import 'package:gymply/screens/profilescreen/profile_screen.dart';
 import 'package:gymply/services/backup_service.dart';
+import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/pwa_service.dart';
@@ -29,11 +31,14 @@ class MenuModal extends SignalWidget {
     final bool isBackingUp = sIsBackingUp.value;
     final bool isRestoring = sIsRestoring.value;
 
-    // Watch supporter status.
+    // Watch supporter & cloud sync status.
     final bool isSupporter = donationService.sIsSupporter.value;
+    final bool isCloudEnabled = cloudSyncService.sIsEnabled.value;
+    final bool isCloudSyncing = cloudSyncService.sIsSyncing.value;
 
     // Master processing state to disable all buttons during any activity.
-    final bool isAnyProcessing = isChecking || isBackingUp || isRestoring;
+    final bool isAnyProcessing =
+        isChecking || isBackingUp || isRestoring || isCloudSyncing;
 
     final double backupProgress = sProgress.value;
 
@@ -137,6 +142,41 @@ class MenuModal extends SignalWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: LinearProgressIndicator(value: backupProgress),
+                  ),
+
+                // Cloud Sync ListTile (Android: Google Drive, iOS: iCloud).
+                if (cloudSyncService.isPlatformSupported)
+                  ListTile(
+                    onTap: isAnyProcessing
+                        ? null
+                        : () async {
+                            await ModalService.showModal(
+                              context: context,
+                              child: const CloudSyncModal(),
+                            );
+                          },
+                    leading: isCloudSyncing
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(),
+                          )
+                        : Icon(
+                            isCloudEnabled && isSupporter
+                                ? IconUtils.cloudDone
+                                : IconUtils.cloud,
+                          ),
+                    title: Text(
+                      'Cloud Sync (${cloudSyncService.providerName})',
+                    ),
+                    subtitle: Text(
+                      !isSupporter
+                          ? 'Automatic backup sync (Supporter perk)'
+                          : isCloudEnabled
+                          ? 'Active • Syncs automatically'
+                          : 'Off • Tap to enable automatic sync',
+                    ),
+                    trailing: const Icon(IconUtils.chevronRight),
                   ),
 
                 // Backup ListTile.

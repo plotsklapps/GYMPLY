@@ -7,6 +7,7 @@ import 'package:gymply/hive_registrar.g.dart';
 import 'package:gymply/screens/home_screen.dart';
 import 'package:gymply/screens/onboarding_screen.dart';
 import 'package:gymply/services/bodymetrics_service.dart';
+import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/connectivity_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/exercise_service.dart';
@@ -88,6 +89,10 @@ void main() async {
 
   // DonationService initializes billing connection.
   await donationService.initialize();
+
+  // CloudSyncService initializes optional Google Drive (Android) / iCloud (iOS)
+  // backup sync for active Supporters.
+  await cloudSyncService.init();
 
   // Run the app.
   runApp(const MainEntry());

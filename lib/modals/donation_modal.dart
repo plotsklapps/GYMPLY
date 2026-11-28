@@ -12,9 +12,9 @@ class DonationModal extends SignalWidget {
   const DonationModal({super.key});
 
   static const String _privacyPolicyUrl =
-      'https://github.com/plotsklapps/gymply/blob/master/PRIVACY_POLICY.md';
-  static const String _appleEulaUrl =
-      'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+      'https://github.com/plotsklapps/GYMPLY/blob/master/PRIVACY_POLICY.md';
+  static const String _termsOfServiceUrl =
+      'https://github.com/plotsklapps/GYMPLY/blob/master/TERMS_OF_SERVICE.md';
 
   @override
   Widget build(BuildContext context) {
@@ -97,11 +97,13 @@ class DonationModal extends SignalWidget {
                         color: theme.colorScheme.primary,
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        'You get: 50+ Themes and 50+ Fonts!',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          'You get: 50+ Themes, 50+ Fonts & Auto Cloud Sync!',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -185,11 +187,11 @@ class DonationModal extends SignalWidget {
                       TextButton(
                         onPressed: () async {
                           await launchUrl(
-                            Uri.parse(_appleEulaUrl),
+                            Uri.parse(_termsOfServiceUrl),
                             mode: LaunchMode.externalApplication,
                           );
                         },
-                        child: const Text('Terms of Use (EULA)'),
+                        child: const Text('Terms of Service'),
                       ),
                     ],
                   ),

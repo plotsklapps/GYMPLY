@@ -7,6 +7,7 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var liveActivityChannel: FlutterMethodChannel?
   private var audioChannel: FlutterMethodChannel?
+  private var icloudChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -20,6 +21,72 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GymplyLiveActivityPlugin") {
       setupLiveActivityChannel(messenger: registrar.messenger())
       setupAudioChannel(messenger: registrar.messenger())
+      setupICloudChannel(messenger: registrar.messenger())
+    }
+  }
+
+  private func setupICloudChannel(messenger: FlutterBinaryMessenger) {
+    if icloudChannel != nil { return }
+    icloudChannel = FlutterMethodChannel(
+      name: "dev.plotsklapps.gymply/icloud",
+      binaryMessenger: messenger
+    )
+
+    icloudChannel?.setMethodCallHandler { call, result in
+      switch call.method {
+      case "isAvailable":
+        ICloudDriveManager.shared.isAvailable { available in
+          result(available)
+        }
+
+      case "readFile":
+        guard let args = call.arguments as? [String: Any],
+              let fileName = args["fileName"] as? String else {
+          result(FlutterError(code: "INVALID_ARGS", message: "Missing fileName", details: nil))
+          return
+        }
+        ICloudDriveManager.shared.readFile(fileName: fileName) { data, error in
+          if let error = error {
+            result(FlutterError(code: "ICLOUD_READ_ERROR", message: error.localizedDescription, details: nil))
+          } else if let data = data {
+            result(FlutterStandardTypedData(bytes: data))
+          } else {
+            result(nil)
+          }
+        }
+
+      case "writeFile":
+        guard let args = call.arguments as? [String: Any],
+              let fileName = args["fileName"] as? String,
+              let typedData = args["bytes"] as? FlutterStandardTypedData else {
+          result(FlutterError(code: "INVALID_ARGS", message: "Missing fileName or bytes", details: nil))
+          return
+        }
+        ICloudDriveManager.shared.writeFile(fileName: fileName, data: typedData.data) { error in
+          if let error = error {
+            result(FlutterError(code: "ICLOUD_WRITE_ERROR", message: error.localizedDescription, details: nil))
+          } else {
+            result(true)
+          }
+        }
+
+      case "deleteFile":
+        guard let args = call.arguments as? [String: Any],
+              let fileName = args["fileName"] as? String else {
+          result(FlutterError(code: "INVALID_ARGS", message: "Missing fileName", details: nil))
+          return
+        }
+        ICloudDriveManager.shared.deleteFile(fileName: fileName) { error in
+          if let error = error {
+            result(FlutterError(code: "ICLOUD_DELETE_ERROR", message: error.localizedDescription, details: nil))
+          } else {
+            result(true)
+          }
+        }
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 
@@ -300,6 +367,140 @@ final class NativeTimerBellPlayer: NSObject, AVAudioPlayerDelegate {
       )
     } catch {
       print("GYMPLY: Failed to deactivate AVAudioSession: \(error)")
+    }
+  }
+}
+
+final class ICloudDriveManager {
+  static let shared = ICloudDriveManager()
+  private let containerId = "iCloud.dev.plotsklapps.gymply"
+  private let queue = DispatchQueue(label: "dev.plotsklapps.gymply.icloud", qos: .userInitiated)
+
+  private func documentsURL() -> URL? {
+    guard FileManager.default.ubiquityIdentityToken != nil else { return nil }
+    guard let containerURL = FileManager.default.url(forUbiquityContainerIdentifier: containerId) else {
+      return nil
+    }
+    let docsURL = containerURL.appendingPathComponent("Documents", isDirectory: true)
+    if !FileManager.default.fileExists(atPath: docsURL.path) {
+      try? FileManager.default.createDirectory(at: docsURL, withIntermediateDirectories: true)
+    }
+    return docsURL
+  }
+
+  func isAvailable(completion: @escaping (Bool) -> Void) {
+    queue.async {
+      let available = self.documentsURL() != nil
+      DispatchQueue.main.async {
+        completion(available)
+      }
+    }
+  }
+
+  func readFile(fileName: String, completion: @escaping (Data?, Error?) -> Void) {
+    queue.async {
+      guard let docsURL = self.documentsURL() else {
+        DispatchQueue.main.async { completion(nil, nil) }
+        return
+      }
+      let fileURL = docsURL.appendingPathComponent(fileName)
+      let fm = FileManager.default
+
+      // Trigger iCloud download if the file exists only as an undownloaded ubiquitous item.
+      if fm.isUbiquitousItem(at: fileURL) {
+        try? fm.startDownloadingUbiquitousItem(at: fileURL)
+        let deadline = Date().addingTimeInterval(10.0)
+        while Date() < deadline {
+          let values = try? fileURL.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+          if values?.ubiquitousItemDownloadingStatus == .current {
+            break
+          }
+          Thread.sleep(forTimeInterval: 0.25)
+        }
+      }
+
+      guard fm.fileExists(atPath: fileURL.path) else {
+        DispatchQueue.main.async { completion(nil, nil) }
+        return
+      }
+
+      var coordinatorError: NSError?
+      var readError: Error?
+      var resultData: Data?
+
+      let coordinator = NSFileCoordinator()
+      coordinator.coordinate(readingItemAt: fileURL, options: [], error: &coordinatorError) { url in
+        do {
+          resultData = try Data(contentsOf: url)
+        } catch {
+          readError = error
+        }
+      }
+
+      DispatchQueue.main.async {
+        completion(resultData, coordinatorError ?? readError)
+      }
+    }
+  }
+
+  func writeFile(fileName: String, data: Data, completion: @escaping (Error?) -> Void) {
+    queue.async {
+      guard let docsURL = self.documentsURL() else {
+        let err = NSError(
+          domain: "GYMPLY.ICloud",
+          code: 1,
+          userInfo: [NSLocalizedDescriptionKey: "iCloud Drive is not available on this device."]
+        )
+        DispatchQueue.main.async { completion(err) }
+        return
+      }
+      let fileURL = docsURL.appendingPathComponent(fileName)
+
+      var coordinatorError: NSError?
+      var writeError: Error?
+
+      let coordinator = NSFileCoordinator()
+      coordinator.coordinate(writingItemAt: fileURL, options: .forReplacing, error: &coordinatorError) { url in
+        do {
+          try data.write(to: url, options: .atomic)
+        } catch {
+          writeError = error
+        }
+      }
+
+      DispatchQueue.main.async {
+        completion(coordinatorError ?? writeError)
+      }
+    }
+  }
+
+  func deleteFile(fileName: String, completion: @escaping (Error?) -> Void) {
+    queue.async {
+      guard let docsURL = self.documentsURL() else {
+        DispatchQueue.main.async { completion(nil) }
+        return
+      }
+      let fileURL = docsURL.appendingPathComponent(fileName)
+      guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        DispatchQueue.main.async { completion(nil) }
+        return
+      }
+
+      var coordinatorError: NSError?
+      var deleteError: Error?
+
+      let coordinator = NSFileCoordinator()
+      coordinator.coordinate(writingItemAt: fileURL, options: .forDeleting, error: &coordinatorError) { url in
+        do {
+          try FileManager.default.removeItem(at: url)
+        } catch {
+          deleteError = error
+        }
+      }
+
+      DispatchQueue.main.async {
+        completion(coordinatorError ?? deleteError)
+      }
     }
   }
 }

@@ -27,6 +27,147 @@ class BackupService {
 
   final Logger _logger = Logger();
   static const String _imageSubDir = 'workout_images';
+  static const Set<String> _syncedHiveFiles = <String>{
+    'workouts.hive',
+    'routines.hive',
+    'settings.hive',
+    'bodymetrics.hive',
+  };
+
+  /// Generates a ZIP snapshot of core Hive boxes and workout images without
+  /// closing Hive, safe for automatic background cloud sync.
+  Future<Uint8List?> createCloudSnapshotBytes() async {
+    if (kIsWeb) return null;
+
+    try {
+      await Future.wait<void>(<Future<void>>[
+        hiveService.workoutBox.flush(),
+        hiveService.routineBox.flush(),
+        hiveService.settingsBox.flush(),
+        hiveService.bodyMetricsBox.flush(),
+      ]);
+
+      final Directory appDocDir = await getApplicationDocumentsDirectory();
+      final String baseDir = appDocDir.path;
+      final Archive archive = Archive();
+
+      for (final String filename in _syncedHiveFiles) {
+        final File file = File(path.join(baseDir, filename));
+        if (file.existsSync()) {
+          final Uint8List bytes = await file.readAsBytes();
+          archive.addFile(ArchiveFile(filename, bytes.length, bytes));
+        }
+      }
+
+      final Directory imageDir = Directory(path.join(baseDir, _imageSubDir));
+      if (imageDir.existsSync()) {
+        for (final FileSystemEntity entity in imageDir.listSync()) {
+          if (entity is File) {
+            final String zipPath =
+                '$_imageSubDir/${path.basename(entity.path)}';
+            final Uint8List bytes = await entity.readAsBytes();
+            archive.addFile(ArchiveFile(zipPath, bytes.length, bytes));
+          }
+        }
+      }
+
+      final List<int> zipBytes = ZipEncoder().encode(archive);
+      return Uint8List.fromList(zipBytes);
+    } on Object catch (e, stack) {
+      _logger.e(
+        'BackupService: Cloud snapshot generation failed',
+        error: e,
+        stackTrace: stack,
+      );
+      return null;
+    }
+  }
+
+  /// Restores a cloud backup ZIP while keeping device-local Hive boxes
+  /// (such as cloud_sync_meta and ios_interval_state) and local supporter /
+  /// onboarding flags intact.
+  Future<bool> applyCloudRestoreBytes(
+    Uint8List zipBytes, {
+    required bool preserveSupporter,
+  }) async {
+    if (kIsWeb) return false;
+
+    sIsRestoring.value = true;
+    try {
+      // Close only the 4 synced boxes so device-local meta boxes stay intact.
+      await Future.wait<void>(<Future<void>>[
+        hiveService.workoutBox.close(),
+        hiveService.routineBox.close(),
+        hiveService.settingsBox.close(),
+        hiveService.bodyMetricsBox.close(),
+      ]);
+
+      final Directory appDocDir = await getApplicationDocumentsDirectory();
+      final String baseDir = appDocDir.path;
+
+      for (final String filename in _syncedHiveFiles) {
+        final File hiveFile = File(path.join(baseDir, filename));
+        if (hiveFile.existsSync()) {
+          await hiveFile.delete();
+        }
+        final File lockFile = File(
+          path.join(baseDir, filename.replaceAll('.hive', '.lock')),
+        );
+        if (lockFile.existsSync()) {
+          await lockFile.delete();
+        }
+      }
+
+      final Directory imageDir = Directory(path.join(baseDir, _imageSubDir));
+      if (imageDir.existsSync()) {
+        await imageDir.delete(recursive: true);
+      }
+
+      final Archive archive = ZipDecoder().decodeBytes(zipBytes);
+      for (final ArchiveFile file in archive) {
+        if (!file.isFile) continue;
+        final String baseName = path.basename(file.name);
+        final bool isAllowedHive = _syncedHiveFiles.contains(baseName);
+        final bool isAllowedImage = file.name.startsWith('$_imageSubDir/');
+        if (!isAllowedHive && !isAllowedImage) continue;
+
+        final List<int> data = file.content as List<int>;
+        final String outPath = path.join(baseDir, file.name);
+        File(outPath)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(data);
+      }
+
+      _logger.i('BackupService: Cloud restore extracted cleanly.');
+      return true;
+    } on Object catch (e, stack) {
+      _logger.e(
+        'BackupService: Cloud restore failed',
+        error: e,
+        stackTrace: stack,
+      );
+      return false;
+    } finally {
+      try {
+        await hiveService.init();
+        await workoutService.init();
+        settingsService.init();
+        bodyMetricsService.init();
+        await settingsService.completeOnboarding();
+        if (preserveSupporter) {
+          await settingsService.updateIsSupporter(value: true);
+        }
+      } on Object catch (e, stack) {
+        _logger.e(
+          'BackupService: Failed to re-init services after cloud restore',
+          error: e,
+          stackTrace: stack,
+        );
+      }
+      sIsRestoring.value = false;
+      sProgress.value = 0;
+    }
+  }
 
   // Generate ZIP bytes of all Hive data and images.
   Future<Uint8List?> _generateZIPBackup() async {
