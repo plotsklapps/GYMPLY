@@ -124,4 +124,6 @@ class IconUtils {
   static const IconData fingerprint = Icons.fingerprint;
   static const IconData vault = Icons.lock_clock;
   static const IconData shield = Icons.verified_user_outlined;
+  static const IconData block = Icons.block_outlined;
+  static const IconData flag = Icons.flag_outlined;
 }

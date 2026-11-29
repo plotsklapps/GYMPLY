@@ -171,6 +171,213 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  static const double _tabletBreakpoint = 600;
+  static const double _minSidebarWidth = 240;
+  static const double _maxSidebarWidth = 360;
+
+  TabBar _buildTabBar({required bool showFeed}) {
+    return TabBar(
+      controller: _tabController,
+      labelPadding: EdgeInsets.zero,
+      tabs: <Widget>[
+        if (showFeed) const Tab(icon: Icon(IconUtils.feed, size: 20)),
+        const Tab(icon: Icon(IconUtils.trendUp, size: 20)),
+        const Tab(icon: Icon(IconUtils.dumbbell, size: 20)),
+        const Tab(icon: Icon(IconUtils.edit, size: 20)),
+      ],
+    );
+  }
+
+  TabBarView _buildTabBarView({required bool showFeed}) {
+    return TabBarView(
+      controller: _tabController,
+      children: <Widget>[
+        if (showFeed) const FeedScreen(),
+        const StatisticsScreen(),
+        const WorkoutScreen(),
+        const ExerciseScreen(),
+      ],
+    );
+  }
+
+  BottomAppBar _buildBottomAppBar(BuildContext context, ThemeData theme) {
+    return BottomAppBar(
+      child: Row(
+        children: <Widget>[
+          FloatingActionButton(
+            heroTag: 'menuFAB',
+            elevation: 0,
+            onPressed: () async {
+              // Give a little bzzz.
+              await HapticFeedback.mediumImpact();
+
+              if (context.mounted) {
+                // Open menu modal.
+                await ModalService.showModal(
+                  context: context,
+                  child: const MenuModal(),
+                );
+              }
+            },
+            child: const Icon(IconUtils.chevronUp),
+          ),
+          const Spacer(),
+          Text(
+            'GYMPLY.',
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: theme.colorScheme.secondary,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const Spacer(),
+          FloatingActionButton(
+            heroTag: 'saveFAB',
+            elevation: 0,
+            onPressed: () async {
+              // Give a bigger bzzz.
+              await HapticFeedback.mediumImpact();
+
+              if (context.mounted) {
+                await ModalService.showModal(
+                  context: context,
+                  child: const SaveWorkoutModal(),
+                );
+              }
+            },
+            child: const Icon(IconUtils.stop),
+          ),
+          const SizedBox(width: 16),
+          FloatingActionButton(
+            heroTag: 'newFAB',
+            elevation: 0,
+            onPressed: () async {
+              // Give a little bzzz.
+              await HapticFeedback.mediumImpact();
+
+              if (context.mounted) {
+                final bool isTimerRunning = TotalTimer.sTotalTimerRunning.value;
+                final Workout active = sActiveWorkout.value;
+                final bool hasExercises = active.exercises.isNotEmpty;
+
+                if (isTimerRunning || hasExercises || active.isRoutine) {
+                  // Live session or active workout in progress: search
+                  // and add exercises directly.
+                  await showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    isScrollControlled: true,
+                    constraints: const BoxConstraints(
+                      maxWidth: ModalService.maxModalWidth,
+                    ),
+                    builder: (BuildContext context) {
+                      return const SearchModal();
+                    },
+                  );
+                } else {
+                  // Stopped session & empty state: open 2-choice entry
+                  // modal!
+                  await ModalService.showModal(
+                    context: context,
+                    child: const StartWorkoutModal(),
+                  );
+                }
+              }
+            },
+            child: const Icon(IconUtils.add),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPhoneScaffold(
+    BuildContext context,
+    ThemeData theme, {
+    required bool showFeed,
+  }) {
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 160,
+        title: const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: <Widget>[TotalTimerWidget(), RestTimerWidget()],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(32),
+          child: _buildTabBar(showFeed: showFeed),
+        ),
+      ),
+      body: _buildTabBarView(showFeed: showFeed),
+      bottomNavigationBar: _buildBottomAppBar(context, theme),
+    );
+  }
+
+  Widget _buildTabletScaffold(
+    BuildContext context,
+    ThemeData theme, {
+    required bool showFeed,
+    required double maxWidth,
+  }) {
+    final double sidebarWidth = (maxWidth / 3).clamp(
+      _minSidebarWidth,
+      _maxSidebarWidth,
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: Row(
+          children: <Widget>[
+            // Left 1/3 timer column (capped at 360px): TotalTimer on top,
+            // RestTimer below.
+            SizedBox(
+              width: sidebarWidth,
+              child: const Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      TotalTimerWidget(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 28,
+                        ),
+                        child: Divider(),
+                      ),
+                      RestTimerWidget(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // Full-height vertical divider separating timers from main UI.
+            const VerticalDivider(width: 1, thickness: 1),
+
+            // Right 2/3+ area: TabBar on top, content in center,
+            // BottomAppBar at bottom.
+            Expanded(
+              child: Scaffold(
+                appBar: PreferredSize(
+                  preferredSize: const Size.fromHeight(48),
+                  child: Material(
+                    color: theme.appBarTheme.backgroundColor ??
+                        theme.colorScheme.surface,
+                    child: _buildTabBar(showFeed: showFeed),
+                  ),
+                ),
+                body: _buildTabBarView(showFeed: showFeed),
+                bottomNavigationBar: _buildBottomAppBar(context, theme),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -190,122 +397,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           await SystemNavigator.pop();
         }
       },
-      child: Scaffold(
-        appBar: AppBar(
-          toolbarHeight: 160,
-          title: const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: <Widget>[TotalTimerWidget(), RestTimerWidget()],
-          ),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(32),
-            child: TabBar(
-              controller: _tabController,
-              labelPadding: EdgeInsets.zero,
-              tabs: <Widget>[
-                if (showFeed) const Tab(icon: Icon(IconUtils.feed, size: 20)),
-                const Tab(icon: Icon(IconUtils.trendUp, size: 20)),
-                const Tab(icon: Icon(IconUtils.dumbbell, size: 20)),
-                const Tab(icon: Icon(IconUtils.edit, size: 20)),
-              ],
-            ),
-          ),
-        ),
-        body: TabBarView(
-          controller: _tabController,
-          children: <Widget>[
-            if (showFeed) const FeedScreen(),
-            const StatisticsScreen(),
-            const WorkoutScreen(),
-            const ExerciseScreen(),
-          ],
-        ),
-        bottomNavigationBar: BottomAppBar(
-          child: Row(
-            children: <Widget>[
-              FloatingActionButton(
-                heroTag: 'menuFAB',
-                elevation: 0,
-                onPressed: () async {
-                  // Give a little bzzz.
-                  await HapticFeedback.mediumImpact();
-
-                  if (context.mounted) {
-                    // Open menu modal.
-                    await ModalService.showModal(
-                      context: context,
-                      child: const MenuModal(),
-                    );
-                  }
-                },
-                child: const Icon(IconUtils.chevronUp),
-              ),
-              const Spacer(),
-              Text(
-                'GYMPLY.',
-                style: theme.textTheme.displaySmall?.copyWith(
-                  color: theme.colorScheme.secondary,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const Spacer(),
-              FloatingActionButton(
-                heroTag: 'saveFAB',
-                elevation: 0,
-                onPressed: () async {
-                  // Give a bigger bzzz.
-                  await HapticFeedback.mediumImpact();
-
-                  if (context.mounted) {
-                    await ModalService.showModal(
-                      context: context,
-                      child: const SaveWorkoutModal(),
-                    );
-                  }
-                },
-                child: const Icon(IconUtils.stop),
-              ),
-              const SizedBox(width: 16),
-              FloatingActionButton(
-                heroTag: 'newFAB',
-                elevation: 0,
-                onPressed: () async {
-                  // Give a little bzzz.
-                  await HapticFeedback.mediumImpact();
-
-                  if (context.mounted) {
-                    final bool isTimerRunning =
-                        TotalTimer.sTotalTimerRunning.value;
-                    final Workout active = sActiveWorkout.value;
-                    final bool hasExercises = active.exercises.isNotEmpty;
-
-                    if (isTimerRunning || hasExercises || active.isRoutine) {
-                      // Live session or active workout in progress: search
-                      // and add exercises directly.
-                      await showModalBottomSheet<void>(
-                        context: context,
-                        showDragHandle: true,
-                        isScrollControlled: true,
-                        builder: (BuildContext context) {
-                          return const SearchModal();
-                        },
-                      );
-                    } else {
-                      // Stopped session & empty state: open 2-choice entry
-                      // modal!
-                      await ModalService.showModal(
-                        context: context,
-                        child: const StartWorkoutModal(),
-                      );
-                    }
-                  }
-                },
-                child: const Icon(IconUtils.add),
-              ),
-            ],
-          ),
-        ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (constraints.maxWidth >= _tabletBreakpoint) {
+            return _buildTabletScaffold(
+              context,
+              theme,
+              showFeed: showFeed,
+              maxWidth: constraints.maxWidth,
+            );
+          }
+          return _buildPhoneScaffold(context, theme, showFeed: showFeed);
+        },
       ),
     );
   }

@@ -19,6 +19,8 @@ class ProfileScreen extends SignalWidget {
     final String? npub = nostrService.sNpub.value;
     final bool hasNsec = nostrService.sNsec.value;
     final Metadata? metadata = nostrService.sMetadata.value;
+    final Set<String> blockedPubkeys = nostrService.sBlockedPubkeys.value;
+    final Map<String, Metadata> feedMetadata = nostrService.sFeedMetadata.value;
 
     return Scaffold(
       appBar: AppBar(title: const Text('PROFILE'), centerTitle: true),
@@ -37,6 +39,8 @@ class ProfileScreen extends SignalWidget {
                     npub: npub,
                     hasNsec: hasNsec,
                     metadata: metadata,
+                    blockedPubkeys: blockedPubkeys,
+                    feedMetadata: feedMetadata,
                   ),
               ],
             ),
@@ -52,18 +56,25 @@ class _ProfileWidget extends StatelessWidget {
     required this.npub,
     required this.hasNsec,
     required this.metadata,
+    required this.blockedPubkeys,
+    required this.feedMetadata,
   });
 
   final String npub;
   final bool hasNsec;
   final Metadata? metadata;
+  final Set<String> blockedPubkeys;
+  final Map<String, Metadata> feedMetadata;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
       child: Column(
         children: <Widget>[
           const SizedBox(height: 40),
@@ -152,6 +163,53 @@ class _ProfileWidget extends StatelessWidget {
 
           const SizedBox(height: 8),
 
+          if (blockedPubkeys.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            Text(
+              'BLOCKED USERS',
+              style: theme.textTheme.headlineMedium,
+              textAlign: TextAlign.center,
+            ),
+            const Divider(),
+            ...blockedPubkeys.map((String pubkey) {
+              final Metadata? blockedMeta = feedMetadata[pubkey];
+              final String displayName =
+                  blockedMeta?.name ??
+                  'User ${pubkey.substring(0, pubkey.length.clamp(0, 8))}';
+              final String blockedNpub = Nip19.encodePubKey(pubkey);
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(
+                    IconUtils.block,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: Text(
+                    displayName,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    blockedNpub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall,
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      await nostrService.unblockUser(
+                        pubkey,
+                        displayName: displayName,
+                      );
+                    },
+                    child: const Text('UNBLOCK'),
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(height: 16),
+          ],
+
           Row(
             children: <Widget>[
               Expanded(
@@ -167,6 +225,8 @@ class _ProfileWidget extends StatelessWidget {
           ),
           const SizedBox(height: 32),
         ],
+      ),
+        ),
       ),
     );
   }

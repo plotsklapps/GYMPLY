@@ -45,6 +45,13 @@ class NostrService {
   // now GYMPLY sticks with it.
   static const int kGymplyWorkoutKind = 6742;
 
+  // NIP-56 Reporting event kind.
+  static const int kReportEventKind = 1984;
+
+  // Local persistence keys for user-level feed moderation.
+  static const String _kBlockedPubkeysKey = 'nostr_blocked_pubkeys';
+  static const String _kHiddenEventsKey = 'nostr_hidden_events';
+
   // Static list of 8 reliable Nostr relays.
   final List<String> _defaultRelays = <String>[
     'wss://relay.primal.net',
@@ -131,6 +138,18 @@ class NostrService {
     options: const SignalOptions<bool>(name: 'sLoadingFeed'),
   );
 
+  // Set of locally blocked Nostr author pubkeys (hex).
+  final Signal<Set<String>> sBlockedPubkeys = Signal<Set<String>>(
+    <String>{},
+    options: const SignalOptions<Set<String>>(name: 'sBlockedPubkeys'),
+  );
+
+  // Set of locally reported/hidden Nostr event IDs.
+  final Signal<Set<String>> sHiddenEventIds = Signal<Set<String>>(
+    <String>{},
+    options: const SignalOptions<Set<String>>(name: 'sHiddenEventIds'),
+  );
+
   // --- SUBSCRIPTIONS ---
 
   StreamSubscription<Nip01Event>? _feedSubscription;
@@ -149,6 +168,9 @@ class NostrService {
     // Set Signals, keep nsec SECRET.
     sNpub.value = npub;
     sNsec.value = nsec != null;
+
+    // Load locally blocked users and hidden content IDs.
+    await _loadModerationLists();
 
     // Reactive effect to handle login/metadata when online.
     effect(() async {
@@ -608,6 +630,12 @@ class NostrService {
         .stream
         .listen(
           (Nip01Event event) async {
+            // Skip posts from locally blocked users or reported events.
+            if (sBlockedPubkeys.value.contains(event.pubKey) ||
+                sHiddenEventIds.value.contains(event.id)) {
+              return;
+            }
+
             // Duplicate Check: Process only unique IDs.
             if (!sFeedEvents.value.any((Nip01Event e) {
               return e.id == event.id;
@@ -673,6 +701,12 @@ class NostrService {
         )
         .stream
         .listen((Nip01Event event) {
+          // Skip engagement from blocked users or hidden events.
+          if (sBlockedPubkeys.value.contains(event.pubKey) ||
+              sHiddenEventIds.value.contains(event.id)) {
+            return;
+          }
+
           // Find 'e' tag to id which WorkoutNote this event belongs to.
           final List<String> eTag = event.tags.firstWhere(
             (List<String> t) {
@@ -731,6 +765,12 @@ class NostrService {
         )
         .stream
         .listen((Nip01Event event) async {
+          // Skip comments and reactions from blocked users or hidden events.
+          if (sBlockedPubkeys.value.contains(event.pubKey) ||
+              sHiddenEventIds.value.contains(event.id)) {
+            return;
+          }
+
           // Handle Comments (Kind 1).
           if (event.kind == 1) {
             if (!sActiveWorkoutComments.value.any(
@@ -1015,6 +1055,213 @@ class NostrService {
 
     // Kill subscriptions.
     await stopFeedSubscriptions();
+  }
+
+  // --- MODERATION (LOCAL BLOCK & NIP-56 REPORT) ---
+
+  Future<void> _loadModerationLists() async {
+    try {
+      final String? rawBlocked = await _storage.read(key: _kBlockedPubkeysKey);
+      if (rawBlocked != null && rawBlocked.isNotEmpty) {
+        final dynamic decoded = jsonDecode(rawBlocked);
+        if (decoded is List<dynamic>) {
+          sBlockedPubkeys.value = decoded.whereType<String>().toSet();
+        }
+      }
+
+      final String? rawHidden = await _storage.read(key: _kHiddenEventsKey);
+      if (rawHidden != null && rawHidden.isNotEmpty) {
+        final dynamic decoded = jsonDecode(rawHidden);
+        if (decoded is List<dynamic>) {
+          sHiddenEventIds.value = decoded.whereType<String>().toSet();
+        }
+      }
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to load moderation lists: $e');
+    }
+  }
+
+  Future<void> _persistBlockedPubkeys() async {
+    try {
+      await _storage.write(
+        key: _kBlockedPubkeysKey,
+        value: jsonEncode(sBlockedPubkeys.value.toList()),
+      );
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to persist blocked pubkeys: $e');
+    }
+  }
+
+  Future<void> _persistHiddenEvents() async {
+    try {
+      await _storage.write(
+        key: _kHiddenEventsKey,
+        value: jsonEncode(sHiddenEventIds.value.toList()),
+      );
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to persist hidden events: $e');
+    }
+  }
+
+  // Returns true if the given hex pubkey is currently blocked locally.
+  bool isUserBlocked(String pubkey) {
+    return sBlockedPubkeys.value.contains(pubkey);
+  }
+
+  // Block a Nostr user locally and immediately hide their posts and comments.
+  Future<void> blockUser(
+    String pubkey, {
+    String? displayName,
+    bool silent = false,
+  }) async {
+    final String? myNpub = sNpub.value;
+    if (myNpub != null && Nip19.decode(myNpub) == pubkey) return;
+
+    final Set<String> updated = Set<String>.from(sBlockedPubkeys.value)
+      ..add(pubkey);
+    sBlockedPubkeys.value = updated;
+    await _persistBlockedPubkeys();
+
+    // Immediately purge posts and comments by this user from active signals.
+    final List<Nip01Event> filteredFeed = sFeedEvents.value
+        .where((Nip01Event e) => e.pubKey != pubkey)
+        .toList();
+    if (filteredFeed.length != sFeedEvents.value.length) {
+      sFeedEvents.value = filteredFeed;
+      _updateEngagementSubscription();
+    }
+
+    final List<Nip01Event> filteredComments = sActiveWorkoutComments.value
+        .where((Nip01Event e) => e.pubKey != pubkey)
+        .toList();
+    if (filteredComments.length != sActiveWorkoutComments.value.length) {
+      sActiveWorkoutComments.value = filteredComments;
+    }
+
+    _logger.i('NostrService: Blocked user $pubkey');
+
+    if (!silent) {
+      final String shortKey = pubkey.substring(0, pubkey.length.clamp(0, 8));
+      final String label = displayName ?? 'User $shortKey';
+      ToastService.showSuccess(
+        title: 'User Blocked',
+        subtitle: 'Posts and comments from $label are now hidden.',
+      );
+    }
+  }
+
+  // Unblock a previously blocked Nostr user.
+  Future<void> unblockUser(String pubkey, {String? displayName}) async {
+    if (!sBlockedPubkeys.value.contains(pubkey)) return;
+
+    final Set<String> updated = Set<String>.from(sBlockedPubkeys.value)
+      ..remove(pubkey);
+    sBlockedPubkeys.value = updated;
+    await _persistBlockedPubkeys();
+
+    _logger.i('NostrService: Unblocked user $pubkey');
+
+    final String label =
+        displayName ?? 'User ${pubkey.substring(0, pubkey.length.clamp(0, 8))}';
+    ToastService.showSuccess(
+      title: 'User Unblocked',
+      subtitle: 'Content from $label is no longer hidden.',
+    );
+
+    if (_feedSubscription != null) {
+      unawaited(refreshFeed());
+    }
+  }
+
+  // Report objectionable content locally (always hides immediately) and
+  // optionally broadcast a NIP-56 report event (Kind 1984) to relays.
+  Future<void> reportContent({
+    required String eventId,
+    required String authorPubkey,
+    required String reason,
+    String? authorName,
+    bool alsoBlockAuthor = false,
+  }) async {
+    final Set<String> updatedHidden = Set<String>.from(sHiddenEventIds.value)
+      ..add(eventId);
+    sHiddenEventIds.value = updatedHidden;
+    await _persistHiddenEvents();
+
+    // Immediately remove the reported post or comment from UI.
+    final List<Nip01Event> filteredFeed = sFeedEvents.value
+        .where((Nip01Event e) => e.id != eventId)
+        .toList();
+    if (filteredFeed.length != sFeedEvents.value.length) {
+      sFeedEvents.value = filteredFeed;
+      _updateEngagementSubscription();
+    }
+
+    final List<Nip01Event> filteredComments = sActiveWorkoutComments.value
+        .where((Nip01Event e) => e.id != eventId)
+        .toList();
+    if (filteredComments.length != sActiveWorkoutComments.value.length) {
+      sActiveWorkoutComments.value = filteredComments;
+    }
+
+    // Remove reported comment ID from feed comment counters if present.
+    bool commentsMapChanged = false;
+    final Map<String, Set<String>> updatedCommentsMap = <String, Set<String>>{};
+    for (final MapEntry<String, Set<String>> entry
+        in sFeedComments.value.entries) {
+      if (entry.value.contains(eventId)) {
+        commentsMapChanged = true;
+        final Set<String> remaining = Set<String>.from(entry.value)
+          ..remove(eventId);
+        if (remaining.isNotEmpty) {
+          updatedCommentsMap[entry.key] = remaining;
+        }
+      } else {
+        updatedCommentsMap[entry.key] = entry.value;
+      }
+    }
+    if (commentsMapChanged) {
+      sFeedComments.value = updatedCommentsMap;
+    }
+
+    if (alsoBlockAuthor) {
+      await blockUser(authorPubkey, displayName: authorName, silent: true);
+    }
+
+    // Best-effort NIP-56 report broadcast when signed in with nsec and online.
+    if (sNsec.value && sIsOnline.value && sNpub.value != null) {
+      try {
+        final Nip01Event reportEvent = Nip01Event(
+          pubKey: Nip19.decode(sNpub.value!),
+          kind: kReportEventKind,
+          content: 'Reported in GYMPLY.: $reason',
+          createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          tags: <List<String>>[
+            <String>['e', eventId, reason],
+            <String>['p', authorPubkey, reason],
+          ],
+        );
+        unawaited(
+          _ndk.broadcast
+              .broadcast(nostrEvent: reportEvent)
+              .broadcastDoneFuture
+              .then((_) {
+                _logger.i('NIP-56 report broadcasted for event: $eventId');
+              })
+              .catchError((Object e) {
+                _logger.w('NIP-56 report broadcast skipped: $e');
+              }),
+        );
+      } on Object catch (e) {
+        _logger.w('NostrService: Could not build NIP-56 report event: $e');
+      }
+    }
+
+    ToastService.showSuccess(
+      title: alsoBlockAuthor ? 'Reported & User Blocked' : 'Content Reported',
+      subtitle: alsoBlockAuthor
+          ? 'This content and user have been hidden from your feed.'
+          : 'This content has been hidden from your feed.',
+    );
   }
 
   // Get nsec from secure storage.

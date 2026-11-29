@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:gymply/modals/comment_modal.dart';
+import 'package:gymply/modals/reportcontent_modal.dart';
 import 'package:gymply/modals/userdetail_modal.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
@@ -96,41 +97,125 @@ class WorkoutNote extends SignalWidget {
                 event.createdAt.formatWorkoutDate(),
                 style: theme.textTheme.labelSmall,
               ),
-              trailing: isMine
-                  ? PopupMenuButton<String>(
-                      icon: const Icon(IconUtils.more),
-                      onSelected: (String value) async {
-                        if (value == 'delete') {
-                          await nostrService.deleteWorkoutNote(event.id);
-                        }
-                      },
-                      itemBuilder: (BuildContext context) {
-                        return <PopupMenuEntry<String>>[
-                          PopupMenuItem<String>(
-                            value: 'delete',
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: <Widget>[
-                                const Text('Delete'),
-                                const SizedBox(width: 4),
-                                SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: Center(
-                                    child: Icon(
-                                      IconUtils.delete,
-                                      color: theme.colorScheme.error,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+              trailing: PopupMenuButton<String>(
+                icon: const Icon(IconUtils.more),
+                onSelected: (String value) async {
+                  if (value == 'delete') {
+                    await nostrService.deleteWorkoutNote(event.id);
+                  } else if (value == 'report') {
+                    if (!context.mounted) return;
+                    await ModalService.showModal(
+                      context: context,
+                      child: ReportContentModal(
+                        eventId: event.id,
+                        authorPubkey: event.pubKey,
+                        authorName: name,
+                      ),
+                    );
+                  } else if (value == 'block') {
+                    if (!context.mounted) return;
+                    final bool? confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (BuildContext dialogContext) {
+                        return AlertDialog(
+                          title: Text('Block $name?'),
+                          content: const Text(
+                            'All posts and comments from this user will '
+                            'immediately be hidden from your feed. You can '
+                            'unblock users anytime in your Nostr Profile.',
                           ),
-                        ];
+                          actions: <Widget>[
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(dialogContext, false);
+                              },
+                              child: const Text('CANCEL'),
+                            ),
+                            FilledButton(
+                              onPressed: () {
+                                Navigator.pop(dialogContext, true);
+                              },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: theme.colorScheme.error,
+                                foregroundColor: theme.colorScheme.onError,
+                              ),
+                              child: const Text('BLOCK USER'),
+                            ),
+                          ],
+                        );
                       },
-                    )
-                  : null,
+                    );
+                    if (confirmed ?? false) {
+                      await nostrService.blockUser(
+                        event.pubKey,
+                        displayName: name,
+                      );
+                    }
+                  }
+                },
+                itemBuilder: (BuildContext context) {
+                  if (isMine) {
+                    return <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        value: 'delete',
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            const Text('Delete'),
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Center(
+                                child: Icon(
+                                  IconUtils.delete,
+                                  color: theme.colorScheme.error,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ];
+                  }
+                  return <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'report',
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          const Text('Report Post'),
+                          const SizedBox(width: 12),
+                          Icon(
+                            IconUtils.flag,
+                            color: theme.colorScheme.secondary,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'block',
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            'Block User',
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                          const SizedBox(width: 12),
+                          Icon(
+                            IconUtils.block,
+                            color: theme.colorScheme.error,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ];
+                },
+              ),
             ),
           ),
 

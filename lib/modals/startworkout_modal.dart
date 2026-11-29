@@ -72,6 +72,9 @@ class StartWorkoutModal extends StatelessWidget {
                             context: context,
                             showDragHandle: true,
                             isScrollControlled: true,
+                            constraints: const BoxConstraints(
+                              maxWidth: ModalService.maxModalWidth,
+                            ),
                             builder: (BuildContext context) {
                               return const SearchModal();
                             },

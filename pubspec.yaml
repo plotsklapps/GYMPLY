@@ -3,7 +3,7 @@ description: "GYMPLY. The SIMPLE gym tracker."
 
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 0.0.9+98
+version: 0.1.0+100
 
 environment:
   sdk: ^3.11.0
@@ -63,7 +63,6 @@ flutter_native_splash:
   android_gravity: center
   ios_content_mode: center
   web_image_mode: center
-  android_screen_orientation: sensorPortrait
   fullscreen: true
   # ANDROID 12+ configuration:
   android_12:

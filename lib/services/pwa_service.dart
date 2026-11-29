@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,7 @@ class PwaService {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: ModalService.maxModalWidth),
       builder: (BuildContext context) {
         final ThemeData theme = Theme.of(context);
 

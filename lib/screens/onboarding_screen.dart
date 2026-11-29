@@ -274,30 +274,35 @@ class OnboardingSlide extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final TextTheme textTheme = theme.textTheme;
-    final double screenHeight = MediaQuery.of(context).size.height;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final bool isLandscape = screenSize.width > screenSize.height;
 
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: <Widget>[
-          // Using a fixed percentage height instead of a Spacer.
-          SizedBox(height: screenHeight * 0.15),
-          SizedBox(height: 128, child: Center(child: iconWidget)),
-          const SizedBox(height: 48),
-          Text(
-            title,
-            style: textTheme.displayMedium,
-            textAlign: TextAlign.center,
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (!isLandscape) SizedBox(height: screenSize.height * 0.08),
+              SizedBox(height: 128, child: Center(child: iconWidget)),
+              SizedBox(height: isLandscape ? 24 : 48),
+              Text(
+                title,
+                style: textTheme.displayMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                subtitle,
+                style: textTheme.bodyLarge?.copyWith(),
+                textAlign: TextAlign.center,
+              ),
+              ...?actions,
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            subtitle,
-            style: textTheme.bodyLarge?.copyWith(),
-            textAlign: TextAlign.center,
-          ),
-          ...?actions,
-          const Spacer(),
-        ],
+        ),
       ),
     );
   }
@@ -324,9 +329,11 @@ class _CloudSyncOnboardingSlide extends SignalWidget {
     final String provider = cloudSyncService.providerName;
 
     return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-        child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(
@@ -441,6 +448,7 @@ class _CloudSyncOnboardingSlide extends SignalWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }

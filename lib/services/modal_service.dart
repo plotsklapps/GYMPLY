@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 // Service to show consistent modal sheets that return a bool (when needed).
 class ModalService {
+  // Maximum modal width on tablets and desktop browsers so sheets stay
+  // well-proportioned instead of stretching across the full landscape width.
+  static const double maxModalWidth = 600;
+
   static Future<bool> showModal({
     required BuildContext context,
     required Widget child,
@@ -11,6 +15,7 @@ class ModalService {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: maxModalWidth),
       builder: (BuildContext context) {
         // Keyboard and system gesture/navigation bar.
         final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(context);

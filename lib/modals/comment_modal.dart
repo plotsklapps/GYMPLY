@@ -1,3 +1,5 @@
+import 'package:gymply/modals/reportcontent_modal.dart';
+import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
@@ -335,6 +337,85 @@ class _CommentModalState extends State<CommentModal> {
                                         ),
                                     ],
                                   ),
+                                  if (!isCommentAuthor) ...<Widget>[
+                                    const Spacer(),
+                                    PopupMenuButton<String>(
+                                      icon: Icon(
+                                        IconUtils.more,
+                                        size: 16,
+                                        color: theme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      onSelected: (String value) async {
+                                        if (value == 'report') {
+                                          if (!context.mounted) return;
+                                          await ModalService.showModal(
+                                            context: context,
+                                            child: ReportContentModal(
+                                              eventId: comment.id,
+                                              authorPubkey: comment.pubKey,
+                                              authorName: commenterName,
+                                              contentLabel: 'comment',
+                                            ),
+                                          );
+                                        } else if (value == 'block') {
+                                          await nostrService.blockUser(
+                                            comment.pubKey,
+                                            displayName: commenterName,
+                                          );
+                                        }
+                                      },
+                                      itemBuilder: (BuildContext context) {
+                                        return <PopupMenuEntry<String>>[
+                                          PopupMenuItem<String>(
+                                            value: 'report',
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: <Widget>[
+                                                const Text('Report Comment'),
+                                                const SizedBox(width: 12),
+                                                Icon(
+                                                  IconUtils.flag,
+                                                  color: theme
+                                                      .colorScheme
+                                                      .secondary,
+                                                  size: 18,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          PopupMenuItem<String>(
+                                            value: 'block',
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: <Widget>[
+                                                Text(
+                                                  'Block User',
+                                                  style: TextStyle(
+                                                    color:
+                                                        theme.colorScheme.error,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Icon(
+                                                  IconUtils.block,
+                                                  color:
+                                                      theme.colorScheme.error,
+                                                  size: 18,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ];
+                                      },
+                                    ),
+                                  ],
                                 ],
                               ),
                             ],

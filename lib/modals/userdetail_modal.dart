@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
+import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
+import 'package:signals/signals_flutter.dart';
 
-class UserDetailModal extends StatelessWidget {
+class UserDetailModal extends SignalWidget {
   const UserDetailModal({required this.likers, super.key});
 
   final List<(String, Metadata?)> likers;
@@ -13,6 +15,9 @@ class UserDetailModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final String? myNpub = nostrService.sNpub.value;
+    final String myPubkey = myNpub != null ? Nip19.decode(myNpub) : '';
+    final Set<String> blockedPubkeys = nostrService.sBlockedPubkeys.value;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -129,6 +134,44 @@ class UserDetailModal extends StatelessWidget {
                                 value: meta.website!,
                                 icon: IconUtils.link,
                               ),
+                            if (pubkey != myPubkey) ...<Widget>[
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: blockedPubkeys.contains(pubkey)
+                                    ? OutlinedButton.icon(
+                                        onPressed: () async {
+                                          await nostrService.unblockUser(
+                                            pubkey,
+                                            displayName: name,
+                                          );
+                                        },
+                                        icon: const Icon(IconUtils.block),
+                                        label: const Text('UNBLOCK USER'),
+                                      )
+                                    : OutlinedButton.icon(
+                                        onPressed: () async {
+                                          await nostrService.blockUser(
+                                            pubkey,
+                                            displayName: name,
+                                          );
+                                          if (context.mounted &&
+                                              likers.length == 1) {
+                                            Navigator.pop(context);
+                                          }
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              theme.colorScheme.error,
+                                          side: BorderSide(
+                                            color: theme.colorScheme.error,
+                                          ),
+                                        ),
+                                        icon: const Icon(IconUtils.block),
+                                        label: const Text('BLOCK USER'),
+                                      ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

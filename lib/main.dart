@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,11 +44,31 @@ void main() async {
     ),
   );
 
-  // Lock orientation to portrait.
-  await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Lock phones to portrait and tablets (shortestSide >= 600dp, e.g. iPad mini
+  // and 8.7" Android tablets) to landscape. On Web, the browser controls
+  // orientation and LayoutBuilder adapts automatically.
+  if (!kIsWeb) {
+    final FlutterView? view =
+        WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
+        ? WidgetsBinding.instance.platformDispatcher.views.first
+        : null;
+    final double shortestSide = view != null && view.devicePixelRatio > 0
+        ? (view.physicalSize / view.devicePixelRatio).shortestSide
+        : 0;
+    final bool isTablet = shortestSide >= 600;
+
+    await SystemChrome.setPreferredOrientations(
+      isTablet
+          ? <DeviceOrientation>[
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
+          : <DeviceOrientation>[
+              DeviceOrientation.portraitUp,
+              DeviceOrientation.portraitDown,
+            ],
+    );
+  }
 
   // Initialize Hive CE.
   await Hive.initFlutter();

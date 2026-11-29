@@ -1,3 +1,4 @@
+import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ Future<ImageSource?> addImageModal(BuildContext context) async {
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: ModalService.maxModalWidth),
     context: context,
     builder: (BuildContext context) {
       return Padding(
