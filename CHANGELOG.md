@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.0+100] - 2026-11-29
+- **Responsive Tablet & Wide-Screen Landscape Layout:**
+  - **Split-Pane Dashboard (`HomeScreen`):** Added a `LayoutBuilder`-powered adaptive layout (`>= 600px` breakpoint) for mini/full tablets and desktop Web PWA windows, displaying `TotalTimerWidget` (top) and `RestTimerWidget` (bottom) in a 1/3 left column (capped at `360px`), separated by a full-height `VerticalDivider` from the `TabBar`, `TabBarView`, and `BottomAppBar` on the right 2/3. Phone portrait layout (`< 600px`) remains completely unchanged.
+  - **Platform Orientation Rules:** Updated `main.dart` to lock phones (`shortestSide < 600`) to portrait and native tablets (`shortestSide >= 600`) to landscape (`landscapeLeft`/`landscapeRight`), added `UISupportedInterfaceOrientations~ipad` (landscape) to `ios/Runner/Info.plist`, and removed the portrait-only override from `AndroidManifest.xml` and `pubspec.yaml`.
+  - **Constrained Modals & Wide-Screen Ergonomics:** Added `ModalService.maxModalWidth` (`600px`) across `ModalService`, `SearchModal`, `StartWorkoutModal`, `addImageModal`, and `PwaService`, and centered `OnboardingScreen` and `ProfileScreen` within scrollable `ConstrainedBox` layouts for clean landscape viewing.
+- **Nostr Feed Moderation (App Store Guideline 1.2):**
+  - **Local Blocking & NIP-56 Reporting (`NostrService`):** Added persistent local user blocking (`sBlockedPubkeys`) and reported event hiding (`sHiddenEventIds`) via `FlutterSecureStorage`, immediately filtering blocked/reported posts and comments across feed subscriptions, comment counts, and active comment threads, alongside best-effort NIP-56 (`kind: 1984`) report broadcasting when signed in with `nsec`.
+  - **Moderation UI:** Created `ReportContentModal` (with NIP-56 reason options and an *"Also block user"* switch) and added **Report** & **Block User** controls to `WorkoutNote`, `CommentModal`, and `UserDetailModal`, plus a **BLOCKED USERS** list with one-tap **Unblock** actions in `ProfileScreen`.
+- **Refreshed App Icon, Splash & Store Assets:**
+  - Updated `assets/icons/gymplyIcon.png` and regenerated launcher icons and native splash assets across Android, iOS, macOS, Web, and Windows, including the iOS Live Activity `GymplyIcon.png` asset.
+  - Removed 21 unused orphan `AppIcon-*.png` files from `ios/Runner/Assets.xcassets/AppIcon.appiconset/` (keeping all 21 active alpha-free RGB icons) and restored `GymplyLiveActivityExtension` asset catalog settings in `project.pbxproj`.
+  - Added Google Play & Apple App Store copy-ready listings (`PLAY_STORE_LISTING.md`, `APP_STORE_LISTING.md`) and App Store Connect header artwork (`store_assets/apple/`).
+  - Bumped project version to `0.1.0+100` in `pubspec.yaml`.
+
 ## [0.0.9+98] - 2026-11-28
 - **Cross-Device Automatic Cloud Backup Sync (Supporter Perk):**
   - **Native Cloud Storage:** Added `CloudSyncService` supporting **iCloud Drive** (`CloudDocuments`, `iCloud.dev.plotsklapps.gymply`) on iOS/iPadOS via a native Swift `ICloudDriveManager` (`NSFileCoordinator`) and **Google Drive** (hidden `drive.appdata` folder) on Android via `google_sign_in` (`^7.2.0`) and `http` (`^1.6.0`).
