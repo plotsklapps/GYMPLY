@@ -328,28 +328,39 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       body: SafeArea(
         child: Row(
           children: <Widget>[
-            // Left 1/3 timer column (capped at 360px): TotalTimer on top,
-            // RestTimer below.
+            // Left 1/3 timer column (capped at 360px): TotalTimer centered in
+            // the top half, RestTimer centered in the bottom half.
             SizedBox(
               width: sidebarWidth,
-              child: const Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      TotalTimerWidget(),
-                      Padding(
+              child: const Column(
+                children: <Widget>[
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
                         padding: EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 28,
+                          horizontal: 16,
+                          vertical: 12,
                         ),
-                        child: Divider(),
+                        child: TotalTimerWidget(),
                       ),
-                      RestTimerWidget(),
-                    ],
+                    ),
                   ),
-                ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Divider(height: 1),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: RestTimerWidget(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -363,7 +374,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 appBar: PreferredSize(
                   preferredSize: const Size.fromHeight(48),
                   child: Material(
-                    color: theme.appBarTheme.backgroundColor ??
+                    color:
+                        theme.appBarTheme.backgroundColor ??
                         theme.colorScheme.surface,
                     child: _buildTabBar(showFeed: showFeed),
                   ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
@@ -44,16 +45,21 @@ void main() async {
     ),
   );
 
-  // Lock phones to portrait and tablets (shortestSide >= 600dp, e.g. iPad mini
-  // and 8.7" Android tablets) to landscape. On Web, the browser controls
-  // orientation and LayoutBuilder adapts automatically.
-  if (!kIsWeb) {
+  // On iOS/iPadOS, Info.plist natively locks iPhone to portrait and iPad to
+  // landscape (UISupportedInterfaceOrientations~ipad), so avoid calling
+  // setPreferredOrientations before the first frame where view.physicalSize
+  // can still be Size.zero on Simulator. On Android, use display.size (always
+  // populated at cold start) to lock phones to portrait and tablets (>= 600dp)
+  // to landscape. On Web, the browser controls orientation and LayoutBuilder
+  // adapts automatically.
+  if (!kIsWeb && Platform.isAndroid) {
     final FlutterView? view =
         WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
         ? WidgetsBinding.instance.platformDispatcher.views.first
         : null;
-    final double shortestSide = view != null && view.devicePixelRatio > 0
-        ? (view.physicalSize / view.devicePixelRatio).shortestSide
+    final double dpr = view?.display.devicePixelRatio ?? 0;
+    final double shortestSide = view != null && dpr > 0
+        ? (view.display.size / dpr).shortestSide
         : 0;
     final bool isTablet = shortestSide >= 600;
 
@@ -70,7 +76,7 @@ void main() async {
     );
   }
 
-  // Initialize Hive CE.
+  // Initialize Hive CE.~
   await Hive.initFlutter();
 
   // Register Hive Adapters, when altered, run:
@@ -108,12 +114,11 @@ void main() async {
   }
   await notificationService.init();
 
-  // DonationService initializes billing connection.
-  await donationService.initialize();
-
-  // CloudSyncService initializes optional Google Drive (Android) / iCloud (iOS)
-  // backup sync for active Supporters.
-  await cloudSyncService.init();
+  // Initialize billing and optional cloud sync in the background so slow or
+  // unavailable StoreKit / iCloud connections (e.g. on a fresh Simulator)
+  // never block the first frame on the splash screen.
+  unawaited(donationService.initialize());
+  unawaited(cloudSyncService.init());
 
   // Run the app.
   runApp(const MainEntry());
