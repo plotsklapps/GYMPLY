@@ -7,6 +7,7 @@ import 'package:gymply/modals/bodymetrics_modal.dart';
 import 'package:gymply/modals/cloudsync_modal.dart';
 import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/restorebackup_modal.dart';
+import 'package:gymply/modals/webbackupinfo_modal.dart';
 import 'package:gymply/screens/profilescreen/profile_screen.dart';
 import 'package:gymply/services/backup_service.dart';
 import 'package:gymply/services/cloudsync_service.dart';
@@ -187,6 +188,13 @@ class MenuModal extends SignalWidget {
                   onTap: isAnyProcessing
                       ? null
                       : () async {
+                          if (kIsWeb) {
+                            await ModalService.showModal(
+                              context: context,
+                              child: const WebBackupInfoModal(),
+                            );
+                            return;
+                          }
                           await backupService.backupToLocal();
                         },
                   leading: isBackingUp
@@ -205,6 +213,13 @@ class MenuModal extends SignalWidget {
                   onTap: isAnyProcessing
                       ? null
                       : () async {
+                          if (kIsWeb) {
+                            await ModalService.showModal(
+                              context: context,
+                              child: const WebBackupInfoModal(),
+                            );
+                            return;
+                          }
                           final Uint8List? bytes = await backupService
                               .pickLocalBackup();
                           if (bytes != null && context.mounted) {

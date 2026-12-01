@@ -411,7 +411,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       },
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          if (constraints.maxWidth >= _tabletBreakpoint) {
+          final bool isWideLandscape =
+              constraints.maxWidth >= _tabletBreakpoint &&
+              constraints.maxWidth > constraints.maxHeight;
+          if (isWideLandscape) {
             return _buildTabletScaffold(
               context,
               theme,

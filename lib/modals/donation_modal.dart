@@ -18,6 +18,7 @@ class DonationModal extends SignalWidget {
   // Fill in 'https://github.com/sponsors/plotsklapps' once GitHub Sponsors
   // approval is live to enable the voluntary gift button on the PWA.
   static const String _webGithubSponsorsUrl = '';
+  static const String _webDownloadUrl = 'https://www.gymply.org';
 
   @override
   Widget build(BuildContext context) {
@@ -72,16 +73,41 @@ class DonationModal extends SignalWidget {
                     'GYMPLY. on the Web is 100% free, private, and '
                     'open-source — with no account and no ads.\n\n'
                     'Supporter perks (50+ Themes, 50+ Fonts & Auto Cloud Sync) '
-                    'are available via the native Android (Google Play) and '
-                    'iOS (App Store) apps.',
+                    'and local .zip backups are available via the native '
+                    'Android (Google Play / GitHub) and iOS (App Store) apps.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium,
                   ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await launchUrl(
+                          Uri.parse(_webDownloadUrl),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                      icon: const Icon(IconUtils.download),
+                      label: const Text('GET THE FULL APP'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await launchUrl(
+                        Uri.parse(_webDownloadUrl),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                    icon: const Icon(IconUtils.link, size: 18),
+                    label: const Text(_webDownloadUrl),
+                  ),
                   if (_webGithubSponsorsUrl.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
-                      child: FilledButton.icon(
+                      child: OutlinedButton.icon(
                         onPressed: () async {
                           await launchUrl(
                             Uri.parse(_webGithubSponsorsUrl),

@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:logger/logger.dart';
@@ -61,10 +61,29 @@ class ShareService {
       final Uint8List? pngBytes = await captureImage(boundaryKey);
       if (pngBytes == null) return;
 
-      // Save to a temporary directory.
-      final Directory directory = await getTemporaryDirectory();
       final String fileName =
           'GYMPLY_${DateTime.now().millisecondsSinceEpoch}.png';
+
+      if (kIsWeb) {
+        // Share/download PNG directly from memory on Web (no dart:io File).
+        await SharePlus.instance.share(
+          ShareParams(
+            files: <XFile>[
+              XFile.fromData(
+                pngBytes,
+                name: fileName,
+                mimeType: 'image/png',
+              ),
+            ],
+            subject: 'My Workout: $workoutTitle',
+          ),
+        );
+        _logger.i('Workout shared successfully on Web');
+        return;
+      }
+
+      // Save to a temporary directory.
+      final Directory directory = await getTemporaryDirectory();
       final String imagePath = '${directory.path}/$fileName';
       final File imageFile = File(imagePath);
       await imageFile.writeAsBytes(pngBytes);
