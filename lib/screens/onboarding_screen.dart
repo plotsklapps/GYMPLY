@@ -49,12 +49,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _onConnectCloudSyncPressed() async {
-    if (!donationService.sIsSupporter.value) {
+    final bool hasVerifiedSupporter =
+        donationService.sIsSupporter.value &&
+        donationService.sIsEntitlementVerified.value;
+    if (!hasVerifiedSupporter) {
       await ModalService.showModal(
         context: context,
         child: const DonationModal(),
       );
-      if (!mounted || !donationService.sIsSupporter.value) return;
+      final bool verifiedAfterModal =
+          donationService.sIsSupporter.value &&
+          donationService.sIsEntitlementVerified.value;
+      if (!mounted || !verifiedAfterModal) return;
     }
 
     await cloudSyncService.enableAndConnect();
@@ -325,7 +331,9 @@ class _CloudSyncOnboardingSlide extends SignalWidget {
     final bool isSyncing = cloudSyncService.sIsSyncing.value;
     final bool isConnected = cloudSyncService.sIsConnected.value;
     final bool isEnabled = cloudSyncService.sIsEnabled.value;
-    final bool isSupporter = donationService.sIsSupporter.value;
+    final bool isSupporter =
+        donationService.sIsSupporter.value &&
+        donationService.sIsEntitlementVerified.value;
     final String provider = cloudSyncService.providerName;
 
     return Center(

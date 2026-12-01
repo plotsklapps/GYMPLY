@@ -45,6 +45,14 @@ class DonationService {
     false,
     options: const SignalOptions<bool>(name: 'sIsSupporter'),
   );
+  // True once the store has authoritatively verified supporter status in this
+  // session (Google Play Billing on Android; StoreKit / local init on iOS).
+  // Cloud Sync waits for this flag so stale cached `isSupporter` values can
+  // never trigger background reconnects for expired supporters.
+  final Signal<bool> sIsEntitlementVerified = Signal<bool>(
+    false,
+    options: const SignalOptions<bool>(name: 'sIsEntitlementVerified'),
+  );
 
   // Initialize the service.
   Future<void> initialize() async {
@@ -52,6 +60,7 @@ class DonationService {
 
     if (kIsWeb || kIsGithubRelease) {
       sIsAvailable.value = false;
+      sIsEntitlementVerified.value = true;
       _logger.i(
         'DonationService: Skipping store IAP initialization '
         '(Web or GitHub Release build).',
@@ -82,8 +91,16 @@ class DonationService {
     // restorePurchases() at launch can trigger an Apple ID sign-in prompt,
     // which violates App Store Review Guidelines; iOS users restore explicitly
     // via the Restore Purchases button.
-    if (sIsAvailable.value && !Platform.isIOS) {
-      await _iap.restorePurchases();
+    if (Platform.isIOS) {
+      sIsEntitlementVerified.value = true;
+    } else if (sIsAvailable.value) {
+      try {
+        await _iap.restorePurchases();
+      } on Object catch (e) {
+        _logger.w(
+          'DonationService: Silent Play Billing verification skipped: $e',
+        );
+      }
     }
   }
 
@@ -229,6 +246,8 @@ class DonationService {
         _logger.i('DonationService: Supporter status revoked (expired).');
       }
     }
+
+    sIsEntitlementVerified.value = true;
   }
 
   // iOS-specific purchase handler: completes canceled/errored StoreKit
@@ -274,6 +293,7 @@ class DonationService {
 
     if (grantedSupporter && !sIsSupporter.value) {
       sIsSupporter.value = true;
+      sIsEntitlementVerified.value = true;
       await settingsService.updateIsSupporter(value: true);
       ToastService.showSuccess(
         title: 'Thank You!',

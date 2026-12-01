@@ -138,16 +138,16 @@ class _GoogleDriveStorageProvider implements _CloudStorageProvider {
     await _ensureInitialized();
 
     if (!interactive) {
-      final Future<GoogleSignInAccount?>? lightweight = GoogleSignIn.instance
-          .attemptLightweightAuthentication();
-      _account = lightweight != null ? await lightweight : null;
-      if (_account == null) return null;
-
-      final GoogleSignInClientAuthorization? existing = await _account!
-          .authorizationClient
-          .authorizationForScopes(_scopes);
+      // Strictly silent OAuth scope check (promptIfUnauthorized: false).
+      // NEVER call attemptLightweightAuthentication(), because in
+      // google_sign_in v7 on Android it falls back to displaying the
+      // Credential Manager / Google One Tap sign-in popup sheet.
+      final GoogleSignInClientAuthorization? existing = _account != null
+          ? await _account!.authorizationClient.authorizationForScopes(_scopes)
+          : await GoogleSignIn.instance.authorizationClient
+                .authorizationForScopes(_scopes);
       if (existing == null) return null;
-      return _account!.email;
+      return _account?.email ?? '';
     }
 
     _account = await GoogleSignIn.instance.authenticate();
@@ -168,15 +168,13 @@ class _GoogleDriveStorageProvider implements _CloudStorageProvider {
   }
 
   Future<Map<String, String>> _getAuthHeaders() async {
-    if (_account == null) {
-      final String? email = await connect(interactive: false);
-      if (email == null || _account == null) {
-        throw StateError('Google Drive is not signed in.');
-      }
-    }
+    await _ensureInitialized();
 
-    final Map<String, String>? headers = await _account!.authorizationClient
-        .authorizationHeaders(_scopes);
+    final Map<String, String>? headers = _account != null
+        ? await _account!.authorizationClient.authorizationHeaders(_scopes)
+        : await GoogleSignIn.instance.authorizationClient.authorizationHeaders(
+            _scopes,
+          );
     if (headers == null || headers.isEmpty) {
       throw StateError('Missing Google Drive authorization headers.');
     }
@@ -353,6 +351,10 @@ class CloudSyncService with WidgetsBindingObserver {
   bool get isAndroidDrive => !kIsWeb && Platform.isAndroid;
   String get providerName => isIOSICloud ? 'iCloud' : 'Google Drive';
 
+  bool get _hasVerifiedSupporterAccess =>
+      donationService.sIsEntitlementVerified.value &&
+      donationService.sIsSupporter.value;
+
   Future<void> init() async {
     if (_isInitialized || !isPlatformSupported) return;
 
@@ -380,7 +382,7 @@ class CloudSyncService with WidgetsBindingObserver {
       _setupChangeWatchers();
       _isInitialized = true;
 
-      if (sIsEnabled.value && donationService.sIsSupporter.value) {
+      if (sIsEnabled.value && _hasVerifiedSupporterAccess) {
         unawaited(_silentReconnectAndSync());
       }
 
@@ -427,14 +429,35 @@ class CloudSyncService with WidgetsBindingObserver {
       _onLocalDataChanged();
     });
 
-    // If supporter status is later restored/granted while sync is already
-    // enabled, silently reconnect and sync.
+    // Wait until store entitlement has been verified before ever reconnecting,
+    // and silently disable stale cloud sync if a subscription has expired.
     effect(() {
+      final bool isVerified = donationService.sIsEntitlementVerified.value;
       final bool isSupporter = donationService.sIsSupporter.value;
+      if (!isVerified) return;
+
       if (isSupporter && sIsEnabled.value && !sIsConnected.value) {
         unawaited(_silentReconnectAndSync());
+      } else if (!isSupporter && (sIsEnabled.value || sIsConnected.value)) {
+        unawaited(_disableSilentlyForExpiredSupporter());
       }
     });
+  }
+
+  Future<void> _disableSilentlyForExpiredSupporter() async {
+    _debounceTimer?.cancel();
+    _resumedFollowUpTimer?.cancel();
+    _hasUnsyncedLocalChanges = false;
+    sIsEnabled.value = false;
+    sIsConnected.value = false;
+    sAccountLabel.value = null;
+
+    await _metaBox?.put('enabled', 'false');
+    await _metaBox?.delete('accountLabel');
+    _logger.i(
+      'CloudSyncService: Disabled stale cloud sync (no active supporter '
+      'entitlement).',
+    );
   }
 
   void _onLocalDataChanged() {
@@ -445,7 +468,7 @@ class CloudSyncService with WidgetsBindingObserver {
 
     if (!sIsEnabled.value ||
         !sIsConnected.value ||
-        !donationService.sIsSupporter.value) {
+        !_hasVerifiedSupporterAccess) {
       return;
     }
 
@@ -459,7 +482,7 @@ class CloudSyncService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!isPlatformSupported ||
         !sIsEnabled.value ||
-        !donationService.sIsSupporter.value) {
+        !_hasVerifiedSupporterAccess) {
       return;
     }
 
@@ -483,13 +506,19 @@ class CloudSyncService with WidgetsBindingObserver {
   }
 
   Future<void> _silentReconnectAndSync() async {
-    if (_provider == null) return;
+    if (_provider == null ||
+        !sIsEnabled.value ||
+        !_hasVerifiedSupporterAccess) {
+      return;
+    }
     try {
       final String? account = await _provider!.connect(interactive: false);
       if (account != null) {
         sIsConnected.value = true;
-        sAccountLabel.value = account;
-        await _metaBox?.put('accountLabel', account);
+        if (account.isNotEmpty) {
+          sAccountLabel.value = account;
+          await _metaBox?.put('accountLabel', account);
+        }
         await syncNow();
       }
     } on Object catch (e) {
@@ -502,7 +531,7 @@ class CloudSyncService with WidgetsBindingObserver {
   /// cloud backup if present before ever pushing).
   Future<bool> enableAndConnect() async {
     if (!isPlatformSupported || _provider == null) return false;
-    if (!donationService.sIsSupporter.value) return false;
+    if (!_hasVerifiedSupporterAccess) return false;
 
     sIsSyncing.value = true;
     try {
@@ -582,7 +611,7 @@ class CloudSyncService with WidgetsBindingObserver {
         _provider == null ||
         sIsSyncing.value ||
         !sIsEnabled.value ||
-        !donationService.sIsSupporter.value) {
+        !_hasVerifiedSupporterAccess) {
       return;
     }
 
@@ -594,8 +623,10 @@ class CloudSyncService with WidgetsBindingObserver {
         );
         if (account == null) return;
         sIsConnected.value = true;
-        sAccountLabel.value = account;
-        await _metaBox?.put('accountLabel', account);
+        if (account.isNotEmpty) {
+          sAccountLabel.value = account;
+          await _metaBox?.put('accountLabel', account);
+        }
       }
 
       final _CloudSyncMeta? remoteMeta = await _readRemoteMeta();

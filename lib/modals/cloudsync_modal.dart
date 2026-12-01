@@ -19,7 +19,9 @@ class CloudSyncModal extends SignalWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final bool isSupporter = donationService.sIsSupporter.value;
+    final bool isSupporter =
+        donationService.sIsSupporter.value &&
+        donationService.sIsEntitlementVerified.value;
     final bool isEnabled = cloudSyncService.sIsEnabled.value;
     final bool isConnected = cloudSyncService.sIsConnected.value;
     final bool isSyncing = cloudSyncService.sIsSyncing.value;
