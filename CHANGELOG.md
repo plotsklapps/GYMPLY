@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.1+102] - 2026-12-01
+- **iOS / iPadOS App Store Submission Polish & Compliance:**
+  - **App Store Update Compliance (Guideline 2.5.2):** Guarded `UpdateService.checkForUpdates()` on iOS so external GitHub/APK links are never triggered on iOS/iPadOS, and updated `AboutModal` to display a clean static *"App Version • Updates via App Store"* row on iOS while keeping Android update checks unchanged.
+  - **Official Legal Links (`gymply.org`):** Updated Privacy Policy (`https://gymply.org/privacy`) and Terms of Service (`https://gymply.org/terms`) links across `DonationModal`, `AboutModal`, and `APP_STORE_LISTING.md`.
+  - **Active Supporter Subscription Management:** Added a *"GYMPLY. Supporter • Active • Manage or cancel subscription"* entry in `MenuModal` for active Supporters, opening Apple ID Subscriptions on iOS/iPadOS and Google Play Subscriptions on Android.
+  - **Cloud Sync Copy Refinement:** Updated `CloudSyncModal` wording from *"encrypted backup archive"* to *"private backup archive"* for full technical transparency.
+- **Startup Performance & Tablet Layout Refinements:**
+  - **Faster Non-Blocking Startup (`main.dart`):** Delegated iOS/iPadOS orientation locking natively to `Info.plist` (preventing pre-first-frame orientation conflicts on iPad), switched Android tablet detection to `view.display.size`, and started `DonationService` and `CloudSyncService` asynchronously via `unawaited(...)` so network-bound store/cloud checks never delay the first frame.
+  - **Balanced Tablet Timers (`HomeScreen`):** Split the landscape left timer column into two equal `Expanded` halves separated by a centered `Divider`, keeping `TotalTimerWidget` and `RestTimerWidget` centered both horizontally and vertically.
+- **Bundle Size Optimization & Codebase Cleanup:**
+  - Removed the unused duplicate `lib/screens/feed_screen.dart` and cleaned up unused Apple header assets.
+  - Archived ~14 MB of unreferenced marketing banners, extra icons, and unused numbered muscle chart assets out of `assets/` into gitignored `unused_assets/` to slim down release IPA/APK/PWA bundles.
+  - Upgraded project dependencies via `flutter pub upgrade` and bumped project version to `0.1.1+102` in `pubspec.yaml`.
+
 ## [0.1.0+100] - 2026-11-29
 - **Responsive Tablet & Wide-Screen Landscape Layout:**
   - **Split-Pane Dashboard (`HomeScreen`):** Added a `LayoutBuilder`-powered adaptive layout (`>= 600px` breakpoint) for mini/full tablets and desktop Web PWA windows, displaying `TotalTimerWidget` (top) and `RestTimerWidget` (bottom) in a 1/3 left column (capped at `360px`), separated by a full-height `VerticalDivider` from the `TabBar`, `TabBarView`, and `BottomAppBar` on the right 2/3. Phone portrait layout (`< 600px`) remains completely unchanged.
