@@ -83,10 +83,10 @@ Optional Nostr Integration
 • Share workouts to a decentralized Nostr feed on your own terms
 • No central servers - your keys stay securely stored on your device
 
-OPTIONAL SUPPORTER PERKS (TRANSPARENT & NON-PROFIT)
+OPTIONAL SUPPORTER PERKS (INDEPENDENT & TRANSPARENT)
 Every core tracking feature, unlimited routines, timers, statistics, and manual backups are free for everyone - forever.
 
-GYMPLY. is built by an independent solo hobby developer with no profit motive. 100% of supporter subscription proceeds flow straight back into improving the app: licensing new high-quality exercise visuals, covering Apple Developer Program and store fees, and keeping development alive.
+GYMPLY. is built by an independent solo hobby developer with no commercial profit motive. 100% of net developer proceeds from supporter subscriptions flow straight back into improving the app: licensing new high-quality exercise visuals, covering Apple Developer Program and store fees, and keeping development alive.
 
 Want to support GYMPLY.? Optional Supporters unlock two bonus extras:
 • 50+ Themes & 50+ Fonts to make GYMPLY. truly yours
@@ -106,6 +106,6 @@ No noise. No dark patterns. No cloud lock-in.
 Download GYMPLY. and experience workout tracking the way it should be:
 Simple. Private. Built for lifters.
 
-Privacy Policy: https://github.com/plotsklapps/GYMPLY/blob/master/PRIVACY_POLICY.md
-Terms of Service: https://github.com/plotsklapps/GYMPLY/blob/master/TERMS_OF_SERVICE.md
+Privacy Policy: https://gymply.org/privacy
+Terms of Service: https://gymply.org/terms
 ```

@@ -46,6 +46,14 @@ class UpdateService {
       return;
     }
 
+    if (Platform.isIOS) {
+      ToastService.showSuccess(
+        title: 'Managed by App Store',
+        subtitle: 'Updates for GYMPLY. are delivered via the App Store.',
+      );
+      return;
+    }
+
     sIsCheckingForUpdate.value = true;
 
     _logger.i('UpdateService: Starting update check...');

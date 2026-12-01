@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:gymply/modals/attributions_modal.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/update_service.dart';
@@ -11,9 +14,13 @@ import 'package:url_launcher/url_launcher.dart';
 class AboutModal extends SignalWidget {
   const AboutModal({super.key});
 
+  static const String _privacyPolicyUrl = 'https://gymply.org/privacy';
+  static const String _termsOfServiceUrl = 'https://gymply.org/terms';
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final bool isIOS = !kIsWeb && Platform.isIOS;
 
     // Watch update Signals.
     final bool isChecking = UpdateService().sIsCheckingForUpdate.value;
@@ -70,7 +77,7 @@ class AboutModal extends SignalWidget {
                             : 'Checking...';
 
                         return ListTile(
-                          onTap: isAnyProcessing
+                          onTap: isIOS || isAnyProcessing
                               ? null
                               : () async {
                                   await UpdateService().checkForUpdates();
@@ -81,10 +88,19 @@ class AboutModal extends SignalWidget {
                                   height: 24,
                                   child: CircularProgressIndicator(),
                                 )
-                              : const Icon(IconUtils.sync),
-                          title: const Text('Check for Updates'),
-                          subtitle: Text('Current Version: $versionDisplay'),
-                          trailing: const Icon(IconUtils.chevronRight),
+                              : Icon(isIOS ? IconUtils.info : IconUtils.sync),
+                          title: Text(
+                            isIOS ? 'App Version' : 'Check for Updates',
+                          ),
+                          subtitle: Text(
+                            isIOS
+                                ? 'Version $versionDisplay • Updates via '
+                                      'App Store'
+                                : 'Current Version: $versionDisplay',
+                          ),
+                          trailing: isIOS
+                              ? null
+                              : const Icon(IconUtils.chevronRight),
                         );
                       },
                 ),
@@ -114,6 +130,34 @@ class AboutModal extends SignalWidget {
                   leading: const Icon(IconUtils.codeCompare),
                   title: const Text('Github Changelog'),
                   subtitle: const Text('See changes made in the last version'),
+                  trailing: const Icon(IconUtils.chevronRight),
+                ),
+
+                // Privacy Policy ListTile.
+                ListTile(
+                  onTap: () async {
+                    await launchUrl(
+                      Uri.parse(_privacyPolicyUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                  leading: const Icon(IconUtils.shield),
+                  title: const Text('Privacy Policy'),
+                  subtitle: const Text('How GYMPLY. keeps your data private'),
+                  trailing: const Icon(IconUtils.chevronRight),
+                ),
+
+                // Terms of Service ListTile.
+                ListTile(
+                  onTap: () async {
+                    await launchUrl(
+                      Uri.parse(_termsOfServiceUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  },
+                  leading: const Icon(IconUtils.idCard),
+                  title: const Text('Terms of Service'),
+                  subtitle: const Text('Terms, subscriptions & disclaimers'),
                   trailing: const Icon(IconUtils.chevronRight),
                 ),
 

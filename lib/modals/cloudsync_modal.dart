@@ -67,7 +67,7 @@ class CloudSyncModal extends SignalWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Automatically sync your encrypted backup archive to your '
+                  'Automatically sync your private backup archive to your '
                   'own private $provider storage so your latest workouts are '
                   'ready on all your devices.\n\n'
                   'GYMPLY never stores your data on external servers.',

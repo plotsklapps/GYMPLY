@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:gymply/modals/about_modal.dart';
 import 'package:gymply/modals/appsettings_modal.dart';
@@ -16,6 +18,7 @@ import 'package:gymply/signals/backup_signal.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class MenuModal extends SignalWidget {
   const MenuModal({super.key});
@@ -228,7 +231,7 @@ class MenuModal extends SignalWidget {
                   subtitle: const Text('Load data from a backup file'),
                 ),
 
-                // Support GYMPLY. ListTile (for non-supporters).
+                // Support GYMPLY. / Manage Subscription ListTile.
                 if (!isSupporter)
                   ListTile(
                     onTap: () async {
@@ -243,6 +246,28 @@ class MenuModal extends SignalWidget {
                     ),
                     title: const Text('Support GYMPLY.'),
                     subtitle: const Text('Help keep this app free and private'),
+                    trailing: const Icon(IconUtils.chevronRight),
+                  )
+                else if (!kIsWeb && (Platform.isIOS || Platform.isAndroid))
+                  ListTile(
+                    onTap: () async {
+                      final String subscriptionUrl = Platform.isIOS
+                          ? 'https://apps.apple.com/account/subscriptions'
+                          : 'https://play.google.com/store/account/'
+                                'subscriptions?package=dev.plotsklapps.gymply';
+                      await launchUrl(
+                        Uri.parse(subscriptionUrl),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                    leading: Icon(
+                      IconUtils.sparkles,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    title: const Text('GYMPLY. Supporter'),
+                    subtitle: const Text(
+                      'Active • Manage or cancel subscription',
+                    ),
                     trailing: const Icon(IconUtils.chevronRight),
                   ),
 
@@ -261,7 +286,11 @@ class MenuModal extends SignalWidget {
                   },
                   leading: const Icon(IconUtils.info),
                   title: const Text('About GYMPLY.'),
-                  subtitle: const Text('Source Code, Updates, Licenses'),
+                  subtitle: Text(
+                    !kIsWeb && Platform.isIOS
+                        ? 'Source Code, Privacy, Licenses'
+                        : 'Source Code, Updates, Privacy, Licenses',
+                  ),
                   trailing: const Icon(IconUtils.chevronRight),
                 ),
               ],

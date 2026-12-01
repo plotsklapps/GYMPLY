@@ -11,10 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 class DonationModal extends SignalWidget {
   const DonationModal({super.key});
 
-  static const String _privacyPolicyUrl =
-      'https://github.com/plotsklapps/GYMPLY/blob/master/PRIVACY_POLICY.md';
-  static const String _termsOfServiceUrl =
-      'https://github.com/plotsklapps/GYMPLY/blob/master/TERMS_OF_SERVICE.md';
+  static const String _privacyPolicyUrl = 'https://gymply.org/privacy';
+  static const String _termsOfServiceUrl = 'https://gymply.org/terms';
 
   // Web PWA ONLY (never rendered or compiled into iOS/Android store builds).
   // Fill in 'https://github.com/sponsors/plotsklapps' once GitHub Sponsors

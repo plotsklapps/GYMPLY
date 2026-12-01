@@ -52,5 +52,6 @@ app.*.map.json
 
 # Private Assets (Paid images and sounds)
 /assets/
+/unused_assets/
 # Widget Preview related
 .widget_preview/
