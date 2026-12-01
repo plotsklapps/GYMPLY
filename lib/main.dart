@@ -61,7 +61,10 @@ void main() async {
     final double shortestSide = view != null && dpr > 0
         ? (view.display.size / dpr).shortestSide
         : 0;
-    final bool isTablet = shortestSide >= 600;
+    // Use 530dp threshold so compact 8.7" Android tablets (e.g. Samsung Tab
+    // A11 at 800x1340, ~533–600dp depending on Screen Zoom) always lock to
+    // landscape while all phones (<= 480dp) stay strictly portrait.
+    final bool isTablet = shortestSide >= 530;
 
     await SystemChrome.setPreferredOrientations(
       isTablet

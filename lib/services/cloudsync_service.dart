@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:gymply/services/backup_service.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/toast_service.dart';
@@ -343,7 +344,7 @@ class CloudSyncService with WidgetsBindingObserver {
   int _localUpdatedAtMs = 0;
 
   bool get isPlatformSupported =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+      !kIsWeb && !kIsGithubRelease && (Platform.isAndroid || Platform.isIOS);
   bool get isIOSICloud => !kIsWeb && Platform.isIOS;
   bool get isAndroidDrive => !kIsWeb && Platform.isAndroid;
   String get providerName => isIOSICloud ? 'iCloud' : 'Google Drive';

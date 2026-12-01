@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
@@ -49,10 +50,11 @@ class DonationService {
   Future<void> initialize() async {
     sIsSupporter.value = settingsService.isSupporter;
 
-    if (kIsWeb) {
+    if (kIsWeb || kIsGithubRelease) {
       sIsAvailable.value = false;
       _logger.i(
-        'DonationService: Running on Web, skipping native IAP initialization.',
+        'DonationService: Skipping store IAP initialization '
+        '(Web or GitHub Release build).',
       );
       return;
     }
@@ -86,7 +88,7 @@ class DonationService {
   }
 
   Future<void> _checkAvailability() async {
-    if (kIsWeb) {
+    if (kIsWeb || kIsGithubRelease) {
       sIsAvailable.value = false;
       return;
     }

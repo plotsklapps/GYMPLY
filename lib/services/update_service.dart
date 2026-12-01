@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:logger/logger.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -97,7 +98,8 @@ class UpdateService {
           // Log update found.
           _logger.i('UpdateService: New version detected!');
 
-          final bool isPlayStore = installerStore == 'com.android.vending';
+          final bool isPlayStore =
+              !kIsGithubRelease && installerStore == 'com.android.vending';
 
           if (isPlayStore) {
             // PLAY STORE VERSION: Just point to the store.

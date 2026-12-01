@@ -2,6 +2,7 @@ import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/supporterfont_modal.dart';
 import 'package:gymply/modals/supportertheme_modal.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/settings_service.dart';
@@ -173,10 +174,15 @@ class AppSettingsModal extends SignalWidget {
                           );
                         },
                         leading: const Icon(IconUtils.like),
-                        title: const Text('Become a GYMPLY supporter'),
+                        title: const Text(
+                          kIsGithubRelease
+                              ? 'Support GYMPLY. on GitHub'
+                              : 'Become a GYMPLY supporter',
+                        ),
                         subtitle: const Text(
-                          'Get access to 50+ themes and 50+ '
-                          'fonts!',
+                          kIsGithubRelease
+                              ? 'Help keep this open-source app alive'
+                              : 'Get access to 50+ themes and 50+ fonts!',
                         ),
                         trailing: const Icon(IconUtils.chevronRight),
                       ),

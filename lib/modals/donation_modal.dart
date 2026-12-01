@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
@@ -14,11 +15,10 @@ class DonationModal extends SignalWidget {
   static const String _privacyPolicyUrl = 'https://gymply.org/privacy';
   static const String _termsOfServiceUrl = 'https://gymply.org/terms';
 
-  // Web PWA ONLY (never rendered or compiled into iOS/Android store builds).
-  // Fill in 'https://github.com/sponsors/plotsklapps' once GitHub Sponsors
-  // approval is live to enable the voluntary gift button on the PWA.
-  static const String _webGithubSponsorsUrl = '';
+  // Web PWA / GitHub APK ONLY (never rendered or compiled into iOS/Google
+  // Play store builds).
   static const String _webDownloadUrl = 'https://gymply.org';
+  static const String _githubRepoUrl = 'https://github.com/plotsklapps/GYMPLY';
 
   @override
   Widget build(BuildContext context) {
@@ -103,14 +103,14 @@ class DonationModal extends SignalWidget {
                     icon: const Icon(IconUtils.link, size: 18),
                     label: const Text(_webDownloadUrl),
                   ),
-                  if (_webGithubSponsorsUrl.isNotEmpty) ...<Widget>[
+                  if (kGithubSponsorsUrl.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: () async {
                           await launchUrl(
-                            Uri.parse(_webGithubSponsorsUrl),
+                            Uri.parse(kGithubSponsorsUrl),
                             mode: LaunchMode.externalApplication,
                           );
                         },
@@ -125,6 +125,89 @@ class DonationModal extends SignalWidget {
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                ] else if (kIsGithubRelease) ...<Widget>[
+                  Text(
+                    'This standalone GitHub APK is 100% free, private, '
+                    'open-source, and completely independent from Google '
+                    'Play.\n\n'
+                    'All core workout features, timers, statistics, and local '
+                    '.zip backups are free forever. If you want to help cover '
+                    'exercise visual licenses and development costs, you can '
+                    'optionally support GYMPLY. via GitHub Sponsors.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 20),
+                  if (kGithubSponsorsUrl.isNotEmpty) ...<Widget>[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          await launchUrl(
+                            Uri.parse(kGithubSponsorsUrl),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                        icon: const Icon(IconUtils.heart),
+                        label: const Text('SUPPORT VIA GITHUB SPONSORS'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Voluntary gift to support independent development. '
+                      'Store-managed Supporter perks (50+ Themes, 50+ Fonts & '
+                      'Google Drive Sync) are available via Google Play.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ] else ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer.withAlpha(80),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: theme.colorScheme.primary.withAlpha(50),
+                        ),
+                      ),
+                      child: Column(
+                        children: <Widget>[
+                          Text(
+                            'GitHub Sponsors — Coming Soon',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Our GitHub Sponsors profile is currently pending '
+                            'approval. Once live, you will be able to support '
+                            'GYMPLY. directly from here!',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          await launchUrl(
+                            Uri.parse(_githubRepoUrl),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                        icon: const Icon(IconUtils.github),
+                        label: const Text('STAR GYMPLY. ON GITHUB'),
                       ),
                     ),
                   ],
