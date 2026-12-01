@@ -406,17 +406,23 @@ final class ICloudDriveManager {
       let fileURL = docsURL.appendingPathComponent(fileName)
       let fm = FileManager.default
 
-      // Trigger iCloud download if the file exists only as an undownloaded ubiquitous item.
-      if fm.isUbiquitousItem(at: fileURL) {
-        try? fm.startDownloadingUbiquitousItem(at: fileURL)
+      // Always ask iCloud Drive to fetch the latest version of this file
+      // (covers both undownloaded `.icloud` placeholders and stale local
+      // copies after waking from background).
+      do {
+        try fm.startDownloadingUbiquitousItem(at: fileURL)
         let deadline = Date().addingTimeInterval(10.0)
         while Date() < deadline {
-          let values = try? fileURL.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+          let values = try? fileURL.resourceValues(
+            forKeys: [.ubiquitousItemDownloadingStatusKey]
+          )
           if values?.ubiquitousItemDownloadingStatus == .current {
             break
           }
           Thread.sleep(forTimeInterval: 0.25)
         }
+      } catch {
+        // File does not exist in iCloud yet; proceed to existence check below.
       }
 
       guard fm.fileExists(atPath: fileURL.path) else {

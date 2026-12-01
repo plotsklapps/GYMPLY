@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/backup_service.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/donation_service.dart';
@@ -191,6 +192,7 @@ class _GoogleDriveStorageProvider implements _CloudStorageProvider {
           'spaces': 'appDataFolder',
           'q': "name='$fileName' and trashed=false",
           'fields': 'files(id,name)',
+          'orderBy': 'modifiedTime desc',
           'pageSize': '1',
         });
 
@@ -308,6 +310,7 @@ class CloudSyncService with WidgetsBindingObserver {
   static const String _metaFileName = 'gymply_sync_meta.json';
   static const int _schemaVersion = 1;
   static const Duration _pushDebounce = Duration(seconds: 10);
+  static const Duration _iosResumedFollowUpDelay = Duration(seconds: 5);
 
   final Logger _logger = Logger();
 
@@ -336,6 +339,7 @@ class CloudSyncService with WidgetsBindingObserver {
   Box<String>? _metaBox;
   _CloudStorageProvider? _provider;
   Timer? _debounceTimer;
+  Timer? _resumedFollowUpTimer;
 
   bool _isInitialized = false;
   bool _isApplyingCloudRestore = false;
@@ -393,9 +397,16 @@ class CloudSyncService with WidgetsBindingObserver {
   void _setupChangeWatchers() {
     bool workoutWatcherReady = false;
     effect(() {
-      sActiveWorkout.value;
+      final Workout workout = sActiveWorkout.value;
       if (!workoutWatcherReady) {
         workoutWatcherReady = true;
+        return;
+      }
+      // Ignore empty new-day placeholder workouts so midnight rollover
+      // never bumps _localUpdatedAtMs above a newer cloud backup.
+      if (!workout.isRoutine &&
+          workout.exercises.isEmpty &&
+          workout.totalDuration == 0) {
         return;
       }
       _onLocalDataChanged();
@@ -454,9 +465,20 @@ class CloudSyncService with WidgetsBindingObserver {
 
     if (state == AppLifecycleState.resumed) {
       unawaited(syncNow());
-    } else if (state == AppLifecycleState.paused && _hasUnsyncedLocalChanges) {
-      _debounceTimer?.cancel();
-      unawaited(syncNow());
+      if (isIOSICloud) {
+        // iPadOS / iOS iCloud daemon can take a few seconds after app wake to
+        // deliver updated metadata from another device.
+        _resumedFollowUpTimer?.cancel();
+        _resumedFollowUpTimer = Timer(_iosResumedFollowUpDelay, () {
+          unawaited(syncNow());
+        });
+      }
+    } else if (state == AppLifecycleState.paused) {
+      _resumedFollowUpTimer?.cancel();
+      if (_hasUnsyncedLocalChanges) {
+        _debounceTimer?.cancel();
+        unawaited(syncNow());
+      }
     }
   }
 
@@ -530,6 +552,7 @@ class CloudSyncService with WidgetsBindingObserver {
   /// Never deletes local or remote backup data.
   Future<void> disableAndDisconnect() async {
     _debounceTimer?.cancel();
+    _resumedFollowUpTimer?.cancel();
     sIsEnabled.value = false;
     sIsConnected.value = false;
     sAccountLabel.value = null;

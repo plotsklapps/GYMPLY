@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gymply/services/bodymetrics_service.dart';
 import 'package:gymply/services/hive_service.dart';
+import 'package:gymply/services/routine_service.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/services/workout_service.dart';
@@ -151,6 +152,7 @@ class BackupService {
       try {
         await hiveService.init();
         await workoutService.init();
+        await routineService.init();
         settingsService.init();
         bodyMetricsService.init();
         await settingsService.completeOnboarding();
@@ -424,6 +426,7 @@ class BackupService {
         await hiveService.init();
         // Then re-initialize all dependent services.
         await workoutService.init();
+        await routineService.init();
         settingsService.init();
         bodyMetricsService.init();
       } on Object catch (e) {

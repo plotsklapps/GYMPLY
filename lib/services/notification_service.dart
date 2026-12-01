@@ -15,6 +15,7 @@ import 'package:gymply/services/resttimer_service.dart';
 import 'package:gymply/services/stopwatchtimer_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/services/totaltimer_service.dart';
+import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/signals/selectedexercise_signal.dart';
 import 'package:logger/logger.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -112,6 +113,7 @@ class NotificationService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _logger.i('NotificationService: App resumed, syncing active timers.');
+      workoutService.syncActiveWorkoutForToday();
       if (!kIsWeb && Platform.isIOS) {
         final bool handledByAutoInterval = intervalTimer.syncOnResume();
         if (!handledByAutoInterval) {

@@ -40,6 +40,8 @@ class WorkoutService {
 
   // Hive box.
   late Box<Workout> _workoutBox;
+  bool _isInitialized = false;
+  EffectCleanup? _autoSaveEffect;
 
   // Initialize Hive Boxes and load today's state.
   Future<void> init() async {
@@ -48,6 +50,7 @@ class WorkoutService {
 
     // Retrieve Hive box from HiveService.
     _workoutBox = hiveService.workoutBox;
+    _isInitialized = true;
 
     // Load all workouts into Signals.
     sWorkoutHistory.value = _workoutBox.values.toList();
@@ -68,43 +71,15 @@ class WorkoutService {
       }
     }
 
-    // Check if there's a workout for today.
-    final String todayKey = DateFormat('yyyyMMdd').format(DateTime.now());
-    final Workout? todayWorkout = _workoutBox.get(todayKey);
+    // Load today's workout or start a fresh empty session for today.
+    _loadActiveWorkoutForToday();
 
-    if (todayWorkout != null) {
-      // Set today's workout to the active workout.
-      sActiveWorkout.value = todayWorkout;
-
-      // Set the total timer to the workout's total duration.
-      TotalTimer().syncTotalTime(todayWorkout.totalDuration);
-
-      // Log workout for today.
-      _logger.i(
-        'WorkoutService: '
-        'Resuming current session ($todayKey) with '
-        '${todayWorkout.exercises.length} exercises',
-      );
-    } else {
-      // Log no workout found.
-      _logger.i(
-        'WorkoutService: '
-        'No workout found for current date ($todayKey).',
-      );
-      // Reset Signal to a fresh workout.
-      sActiveWorkout.value = Workout(
-        id: const Uuid().v4(),
-        title: DateTime.now().defaultWorkoutTitle,
-        dateTime: DateTime.now(),
-        totalDuration: 0,
-      );
-
-      // Set TotalTimer to 0.
-      TotalTimer().syncTotalTime(0);
-    }
+    // Dispose any previous auto-save listener before registering a new one
+    // (init() is called again after local or cloud backup restores).
+    _autoSaveEffect?.call();
 
     // Auto-save active live workout whenever it changes.
-    effect(() async {
+    _autoSaveEffect = effect(() async {
       // Create Workout Object.
       final Workout workout = sActiveWorkout.value;
 
@@ -124,6 +99,79 @@ class WorkoutService {
         );
       }
     });
+  }
+
+  /// Ensures the active workout belongs to today's calendar date when the app
+  /// resumes after staying alive in the background across midnight.
+  void syncActiveWorkoutForToday() {
+    if (!_isInitialized || !_workoutBox.isOpen) return;
+
+    final Workout current = sActiveWorkout.value;
+
+    // Never interrupt a routine editing session or an actively running
+    // late-night workout crossing midnight.
+    if (current.isRoutine || TotalTimer.sTotalTimerRunning.value) {
+      return;
+    }
+
+    final String todayKey = DateFormat('yyyyMMdd').format(DateTime.now());
+    if (current.dateKey == todayKey) return;
+
+    _logger.i(
+      'WorkoutService: Day changed (${current.dateKey} -> $todayKey), '
+      'loading active workout for today.',
+    );
+    _loadActiveWorkoutForToday();
+    sWorkoutHistory.value = _workoutBox.values.toList();
+  }
+
+  void _loadActiveWorkoutForToday() {
+    final DateTime now = DateTime.now();
+    final String todayKey = DateFormat('yyyyMMdd').format(now);
+    final Workout? todayWorkout = _workoutBox.get(todayKey);
+
+    if (todayWorkout != null) {
+      // Set today's workout to the active workout.
+      sActiveWorkout.value = todayWorkout;
+
+      // Set the total timer to the workout's total duration.
+      TotalTimer().syncTotalTime(todayWorkout.totalDuration);
+
+      // Clear selected exercise if it is no longer part of today's workout.
+      final WorkoutExercise? selected = sSelectedExercise.value;
+      if (selected != null &&
+          !todayWorkout.exercises.any(
+            (WorkoutExercise e) => e.id == selected.id,
+          )) {
+        sSelectedExercise.value = null;
+      }
+
+      // Log workout for today.
+      _logger.i(
+        'WorkoutService: '
+        'Resuming current session ($todayKey) with '
+        '${todayWorkout.exercises.length} exercises',
+      );
+    } else {
+      // Log no workout found.
+      _logger.i(
+        'WorkoutService: '
+        'No workout found for current date ($todayKey).',
+      );
+      // Reset Signal to a fresh workout.
+      sActiveWorkout.value = Workout(
+        id: const Uuid().v4(),
+        title: now.defaultWorkoutTitle,
+        dateTime: now,
+        totalDuration: 0,
+      );
+
+      // Clear any stale selected exercise from a previous day or restore.
+      sSelectedExercise.value = null;
+
+      // Set TotalTimer to 0.
+      TotalTimer().syncTotalTime(0);
+    }
   }
 
   // Finish current workout.
