@@ -69,7 +69,7 @@ If you want to help cover ongoing costs (such as licensing new exercise visuals,
 
 - **Android:** Available on Google Play *(or download the APK from GitHub Releases)*.
 - **iOS & iPadOS:** Available via TestFlight / Apple App Store.
-- **Web (PWA):** Accessible via your browser: https://wwww.gymply.app
+- **Web (PWA):** Accessible via your browser: https://gymply.app
 
 No accounts, no setup — instant start.
 

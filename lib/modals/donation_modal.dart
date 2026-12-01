@@ -18,7 +18,7 @@ class DonationModal extends SignalWidget {
   // Fill in 'https://github.com/sponsors/plotsklapps' once GitHub Sponsors
   // approval is live to enable the voluntary gift button on the PWA.
   static const String _webGithubSponsorsUrl = '';
-  static const String _webDownloadUrl = 'https://www.gymply.org';
+  static const String _webDownloadUrl = 'https://gymply.org';
 
   @override
   Widget build(BuildContext context) {

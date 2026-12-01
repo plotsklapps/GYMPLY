@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 class WebBackupInfoModal extends StatelessWidget {
   const WebBackupInfoModal({super.key});
 
-  static const String _websiteUrl = 'https://www.gymply.org';
+  static const String _websiteUrl = 'https://gymply.org';
 
   Future<void> _openWebsite() async {
     await launchUrl(
