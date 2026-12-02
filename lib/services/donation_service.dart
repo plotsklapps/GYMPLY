@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/toast_service.dart';
@@ -9,8 +10,16 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Manages optional paid Supporter subscriptions (`support_monthly` and
+/// `support_yearly`) across Google Play Billing (Android) and StoreKit (iOS).
+///
+/// Entitlement verification is strictly silent at startup:
+/// - **Android:** queries Google Play Billing via `restorePurchases()` (backed
+///   by Play Store's local cache; never triggers Google Sign-In).
+/// - **iOS:** queries native StoreKit 2 `Transaction.currentEntitlements` via
+///   [MethodChannel] (works offline; never triggers an Apple ID password
+///   prompt).
 class DonationService {
-  // Singleton pattern.
   factory DonationService() {
     return _instance;
   }
@@ -21,40 +30,54 @@ class DonationService {
   final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
 
-  // Product IDs for App Store and Google Play Console.
+  /// Subscription product IDs configured in App Store Connect and Play Console.
   static const String idMonthly = 'support_monthly';
   static const String idYearly = 'support_yearly';
 
-  // Subscription IDs.
   static const Set<String> _kIds = <String>{idMonthly, idYearly};
 
-  // Signals for state management.
+  /// Native iOS StoreKit 2 channel for silent, offline-capable entitlement
+  /// checks without ever showing an Apple ID sign-in prompt.
+  static const MethodChannel _storeKitChannel = MethodChannel(
+    'dev.plotsklapps.gymply/storekit',
+  );
+
+  /// Whether the native store billing service is available on this build.
   final Signal<bool> sIsAvailable = Signal<bool>(
     false,
     options: const SignalOptions<bool>(name: 'sIsAvailable'),
   );
+
+  /// True while fetching products or running an explicit restore request.
   final Signal<bool> sIsLoading = Signal<bool>(
     false,
     options: const SignalOptions<bool>(name: 'sIsLoading'),
   );
+
+  /// Available subscription products sorted from lowest to highest price.
   final Signal<List<ProductDetails>> sProducts = Signal<List<ProductDetails>>(
     <ProductDetails>[],
     options: const SignalOptions<List<ProductDetails>>(name: 'sProducts'),
   );
+
+  /// Whether the user currently holds an active Supporter subscription.
   final Signal<bool> sIsSupporter = Signal<bool>(
     false,
     options: const SignalOptions<bool>(name: 'sIsSupporter'),
   );
-  // True once the store has authoritatively verified supporter status in this
-  // session (Google Play Billing on Android; StoreKit / local init on iOS).
-  // Cloud Sync waits for this flag so stale cached `isSupporter` values can
-  // never trigger background reconnects for expired supporters.
+
+  /// True once the native store (Google Play Billing on Android, StoreKit 2 on
+  /// iOS) has verified supporter status in the current app session.
+  ///
+  /// Cloud Sync waits for this flag so a stale cached `isSupporter` value can
+  /// never trigger background cloud operations for an expired supporter.
   final Signal<bool> sIsEntitlementVerified = Signal<bool>(
     false,
     options: const SignalOptions<bool>(name: 'sIsEntitlementVerified'),
   );
 
-  // Initialize the service.
+  /// Starts the purchase listener, queries store products, and silently
+  /// verifies whether the current device holds an active subscription.
   Future<void> initialize() async {
     sIsSupporter.value = settingsService.isSupporter;
 
@@ -75,10 +98,7 @@ class DonationService {
         await _subscription?.cancel();
       },
       onError: (Object error) {
-        // Log error.
         _logger.e('DonationService: Purchase stream error: $error');
-
-        // Show toast to user.
         ToastService.showError(
           title: 'Error',
           subtitle: 'Failed to process purchase: $error',
@@ -87,12 +107,8 @@ class DonationService {
     );
     await _checkAvailability();
 
-    // Restore past purchases silently on Android. On iOS, calling
-    // restorePurchases() at launch can trigger an Apple ID sign-in prompt,
-    // which violates App Store Review Guidelines; iOS users restore explicitly
-    // via the Restore Purchases button.
     if (Platform.isIOS) {
-      sIsEntitlementVerified.value = true;
+      await _verifyIOSEntitlement();
     } else if (sIsAvailable.value) {
       try {
         await _iap.restorePurchases();
@@ -104,14 +120,57 @@ class DonationService {
     }
   }
 
+  /// Calls StoreKit 2 `Transaction.currentEntitlements` on iOS to verify
+  /// active subscriptions silently and offline.
+  Future<void> _verifyIOSEntitlement() async {
+    try {
+      final bool? active = await _storeKitChannel.invokeMethod<bool>(
+        'hasActiveEntitlement',
+        <String, Object>{'productIds': _kIds.toList()},
+      );
+      if (active == null) return;
+      await _applyVerifiedSupporterStatus(isSupporter: active);
+    } on Object catch (e) {
+      _logger.w(
+        'DonationService (iOS): StoreKit 2 entitlement check failed: $e',
+      );
+    }
+  }
+
+  /// Applies an authoritative store entitlement result to reactive signals and
+  /// local settings, activating or resetting Supporter themes/fonts as needed.
+  Future<void> _applyVerifiedSupporterStatus({
+    required bool isSupporter,
+    bool showThankYouToast = false,
+  }) async {
+    final bool changed = isSupporter != sIsSupporter.value;
+    sIsSupporter.value = isSupporter;
+    await settingsService.updateIsSupporter(value: isSupporter);
+
+    if (changed) {
+      if (isSupporter) {
+        settingsService.loadSettings();
+        if (showThankYouToast) {
+          ToastService.showSuccess(
+            title: 'Thank You!',
+            subtitle: 'Your support keeps GYMPLY. alive and free.',
+          );
+        }
+      } else {
+        settingsService.verifySupporterPerks();
+        _logger.i('DonationService: Supporter status revoked (expired).');
+      }
+    }
+
+    sIsEntitlementVerified.value = true;
+  }
+
   Future<void> _checkAvailability() async {
     if (kIsWeb || kIsGithubRelease) {
       sIsAvailable.value = false;
       return;
     }
     sIsAvailable.value = await _iap.isAvailable();
-
-    // Log success.
     _logger.i('DonationService: IAP Available: ${sIsAvailable.value}');
 
     if (sIsAvailable.value) {
@@ -119,7 +178,8 @@ class DonationService {
     }
   }
 
-  // Restore past purchases explicitly (required by App Store Guidelines).
+  /// Explicitly restores past purchases (user-initiated from DonationModal;
+  /// required by Apple App Store Guidelines).
   Future<void> restorePurchases() async {
     sIsLoading.value = true;
     try {
@@ -140,7 +200,7 @@ class DonationService {
     }
   }
 
-  // Fetch product details from App Store / Google Play.
+  /// Queries App Store / Google Play for subscription metadata and pricing.
   Future<void> fetchProducts() async {
     sIsLoading.value = true;
     try {
@@ -154,7 +214,6 @@ class DonationService {
         );
       }
 
-      // Sort products by price (cheapest first).
       final List<ProductDetails> sortedProducts =
           response.productDetails.toList()
             ..sort((ProductDetails a, ProductDetails b) {
@@ -164,10 +223,7 @@ class DonationService {
       sProducts.value = sortedProducts;
       _logger.i('DonationService: Fetched ${sProducts.value.length} products');
     } on Exception catch (e) {
-      // Log error.
       _logger.e('DonationService: Error fetching products: $e');
-
-      // Show toast to user.
       ToastService.showError(
         title: 'Error',
         subtitle: 'Failed to load products: $e',
@@ -177,7 +233,7 @@ class DonationService {
     }
   }
 
-  // Start a purchase. All remaining products are subscriptions.
+  /// Initiates a native store purchase flow for the selected subscription.
   Future<void> buyProduct(ProductDetails product) async {
     if (kIsWeb) {
       ToastService.showWarning(
@@ -190,114 +246,67 @@ class DonationService {
     await _iap.buyNonConsumable(purchaseParam: purchaseParam);
   }
 
-  // Handle purchase updates.
+  /// Processes incoming purchase stream updates on both Android and iOS.
+  ///
+  /// - On **Android**, `restorePurchases()` emits the full active purchase
+  ///   list, so an empty result revokes expired subscriptions.
+  /// - On **iOS**, StoreKit 1 emits individual transaction events, so canceled
+  ///   or failed attempts only complete the transaction without revoking an
+  ///   active supporter (StoreKit 2 handles expiry verification at startup).
   Future<void> _onPurchaseUpdate(
     List<PurchaseDetails> purchaseDetailsList,
   ) async {
-    if (!kIsWeb && Platform.isIOS) {
-      await _onIOSPurchaseUpdate(purchaseDetailsList);
-      return;
-    }
-
-    // Check if there's any active (purchased or restored) subscription in the
-    // stream.
-    final bool hasValidPurchase = purchaseDetailsList.any(
-      (PurchaseDetails p) =>
-          p.status == PurchaseStatus.purchased ||
-          p.status == PurchaseStatus.restored,
-    );
+    final bool isIOS = !kIsWeb && Platform.isIOS;
+    bool hasValidSubscription = false;
 
     for (final PurchaseDetails purchase in purchaseDetailsList) {
-      if (purchase.status == PurchaseStatus.pending) {
-        _logger.i(
-          'DonationService: Purchase pending for ${purchase.productID}',
-        );
-        ToastService.showWarning(
-          title: 'Purchase Pending',
-          subtitle: 'Your transaction is being processed by the store.',
-        );
-      } else if (purchase.status == PurchaseStatus.error) {
-        _logger.e('DonationService: Purchase error: ${purchase.error}');
-        ToastService.showError(
-          title: 'Purchase Failed',
-          subtitle: purchase.error?.message ?? 'Unknown error',
-        );
-      } else if (purchase.status == PurchaseStatus.purchased ||
-          purchase.status == PurchaseStatus.restored) {
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
-        }
+      switch (purchase.status) {
+        case PurchaseStatus.pending:
+          _logger.i(
+            'DonationService: Purchase pending for ${purchase.productID}',
+          );
+          ToastService.showWarning(
+            title: 'Purchase Pending',
+            subtitle: 'Your transaction is being processed by the store.',
+          );
+        case PurchaseStatus.canceled:
+          _logger.i(
+            'DonationService: Purchase canceled for ${purchase.productID}',
+          );
+          if (purchase.pendingCompletePurchase) {
+            await _iap.completePurchase(purchase);
+          }
+        case PurchaseStatus.error:
+          _logger.e('DonationService: Purchase error: ${purchase.error}');
+          if (purchase.pendingCompletePurchase) {
+            await _iap.completePurchase(purchase);
+          }
+          ToastService.showError(
+            title: 'Purchase Failed',
+            subtitle: purchase.error?.message ?? 'Unknown error',
+          );
+        case PurchaseStatus.purchased:
+        case PurchaseStatus.restored:
+          if (_kIds.contains(purchase.productID)) {
+            hasValidSubscription = true;
+          }
+          if (purchase.pendingCompletePurchase) {
+            await _iap.completePurchase(purchase);
+          }
       }
     }
 
-    // Sync the signal and Hive if the status has changed.
-    if (hasValidPurchase != sIsSupporter.value) {
-      sIsSupporter.value = hasValidPurchase;
-      await settingsService.updateIsSupporter(value: hasValidPurchase);
-
-      if (hasValidPurchase) {
-        ToastService.showSuccess(
-          title: 'Thank You!',
-          subtitle: 'Your support keeps GYMPLY. alive and free.',
+    if (isIOS) {
+      if (hasValidSubscription) {
+        await _applyVerifiedSupporterStatus(
+          isSupporter: true,
+          showThankYouToast: true,
         );
-      } else {
-        // Reset themes/fonts if the subscription expired.
-        settingsService.verifySupporterPerks();
-        _logger.i('DonationService: Supporter status revoked (expired).');
       }
-    }
-
-    sIsEntitlementVerified.value = true;
-  }
-
-  // iOS-specific purchase handler: completes canceled/errored StoreKit
-  // transactions cleanly without falsely revoking an active supporter status.
-  Future<void> _onIOSPurchaseUpdate(
-    List<PurchaseDetails> purchaseDetailsList,
-  ) async {
-    bool grantedSupporter = false;
-
-    for (final PurchaseDetails purchase in purchaseDetailsList) {
-      if (purchase.status == PurchaseStatus.pending) {
-        _logger.i(
-          'DonationService (iOS): Purchase pending for ${purchase.productID}',
-        );
-        ToastService.showWarning(
-          title: 'Purchase Pending',
-          subtitle: 'Your transaction is being processed by the App Store.',
-        );
-      } else if (purchase.status == PurchaseStatus.canceled) {
-        _logger.i(
-          'DonationService (iOS): Purchase canceled for ${purchase.productID}',
-        );
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
-        }
-      } else if (purchase.status == PurchaseStatus.error) {
-        _logger.e('DonationService (iOS): Purchase error: ${purchase.error}');
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
-        }
-        ToastService.showError(
-          title: 'Purchase Failed',
-          subtitle: purchase.error?.message ?? 'Unknown error',
-        );
-      } else if (purchase.status == PurchaseStatus.purchased ||
-          purchase.status == PurchaseStatus.restored) {
-        grantedSupporter = true;
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
-        }
-      }
-    }
-
-    if (grantedSupporter && !sIsSupporter.value) {
-      sIsSupporter.value = true;
-      sIsEntitlementVerified.value = true;
-      await settingsService.updateIsSupporter(value: true);
-      ToastService.showSuccess(
-        title: 'Thank You!',
-        subtitle: 'Your support keeps GYMPLY. alive and free.',
+    } else {
+      await _applyVerifiedSupporterStatus(
+        isSupporter: hasValidSubscription,
+        showThankYouToast: hasValidSubscription,
       );
     }
   }

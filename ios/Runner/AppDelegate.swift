@@ -1,6 +1,7 @@
 import AVFoundation
 import ActivityKit
 import Flutter
+import StoreKit
 import UIKit
 
 @main
@@ -8,6 +9,7 @@ import UIKit
   private var liveActivityChannel: FlutterMethodChannel?
   private var audioChannel: FlutterMethodChannel?
   private var icloudChannel: FlutterMethodChannel?
+  private var storeKitChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -22,6 +24,55 @@ import UIKit
       setupLiveActivityChannel(messenger: registrar.messenger())
       setupAudioChannel(messenger: registrar.messenger())
       setupICloudChannel(messenger: registrar.messenger())
+      setupStoreKitChannel(messenger: registrar.messenger())
+    }
+  }
+
+  /// Silent, offline-capable StoreKit 2 entitlement check. Never triggers an
+  /// Apple ID sign-in prompt (unlike StoreKit 1's restoreCompletedTransactions).
+  private func setupStoreKitChannel(messenger: FlutterBinaryMessenger) {
+    if storeKitChannel != nil { return }
+    storeKitChannel = FlutterMethodChannel(
+      name: "dev.plotsklapps.gymply/storekit",
+      binaryMessenger: messenger
+    )
+
+    storeKitChannel?.setMethodCallHandler { call, result in
+      switch call.method {
+      case "hasActiveEntitlement":
+        if #available(iOS 15.0, *) {
+          let args = call.arguments as? [String: Any]
+          let productIds = Set(args?["productIds"] as? [String] ?? [])
+          Task {
+            var isActive = false
+            let now = Date()
+            for await verificationResult in Transaction.currentEntitlements {
+              guard case .verified(let transaction) = verificationResult else {
+                continue
+              }
+              if !productIds.isEmpty && !productIds.contains(transaction.productID) {
+                continue
+              }
+              if transaction.revocationDate != nil {
+                continue
+              }
+              if let expiration = transaction.expirationDate, expiration <= now {
+                continue
+              }
+              isActive = true
+              break
+            }
+            await MainActor.run {
+              result(isActive)
+            }
+          }
+        } else {
+          result(false)
+        }
+
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 

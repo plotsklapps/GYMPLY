@@ -73,4 +73,48 @@ class ToastService {
       applyBlurEffect: false,
     );
   }
+
+  /// Shows a persistent info toast with an indeterminate progress bar while a
+  /// cloud backup transfer is actively running. Dismiss via [dismiss].
+  static ToastificationItem showSyncProgress({
+    required String title,
+    required String subtitle,
+  }) {
+    return toastification.show(
+      type: ToastificationType.info,
+      style: ToastificationStyle.flatColored,
+      title: Text(title),
+      description: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(subtitle),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: const LinearProgressIndicator(minHeight: 4),
+          ),
+        ],
+      ),
+      alignment: Alignment.topRight,
+      direction: TextDirection.ltr,
+      animationDuration: const Duration(milliseconds: 300),
+      icon: const Icon(IconUtils.cloudSync),
+      showIcon: true,
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.all(16),
+      borderRadius: BorderRadius.circular(12),
+      showProgressBar: false,
+      closeOnClick: false,
+      pauseOnHover: false,
+      dragToClose: false,
+      applyBlurEffect: false,
+    );
+  }
+
+  static void dismiss(ToastificationItem? item) {
+    if (item != null) {
+      toastification.dismiss(item);
+    }
+  }
 }

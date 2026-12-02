@@ -6,6 +6,7 @@ import 'package:gymply/models/personalrecord_model.dart';
 import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
+import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
@@ -211,6 +212,10 @@ class WorkoutService {
         title: 'Workout saved',
         subtitle: 'Your workout data has been securely stored to your device.',
       );
+
+      // Immediately sync (or show offline reminder) for active Supporters with
+      // Cloud Sync enabled; completely ignored for free users.
+      unawaited(cloudSyncService.markLocalDataUpdated(syncImmediately: true));
     } on Object catch (e, stackTrace) {
       _logger.e(
         'WorkoutService: Failed to finish workout',

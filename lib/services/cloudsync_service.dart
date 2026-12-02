@@ -9,6 +9,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/backup_service.dart';
 import 'package:gymply/services/build_config.dart';
+import 'package:gymply/services/connectivity_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/toast_service.dart';
@@ -19,6 +20,7 @@ import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
+import 'package:toastification/toastification.dart';
 import 'package:uuid/uuid.dart';
 
 class _CloudSyncMeta {
@@ -345,16 +347,38 @@ class CloudSyncService with WidgetsBindingObserver {
   String _deviceId = '';
   int _localUpdatedAtMs = 0;
 
+  /// Whether this build supports native Cloud Sync (App Store iOS / Play Store
+  /// Android only; disabled on Web and standalone GitHub APK builds).
   bool get isPlatformSupported =>
       !kIsWeb && !kIsGithubRelease && (Platform.isAndroid || Platform.isIOS);
+
+  /// True when running on iOS / iPadOS (backed by Apple iCloud Drive).
   bool get isIOSICloud => !kIsWeb && Platform.isIOS;
+
+  /// True when running on Android (backed by Google Drive hidden appData).
   bool get isAndroidDrive => !kIsWeb && Platform.isAndroid;
+
+  /// Human-readable cloud storage provider name for UI labels and toasts.
   String get providerName => isIOSICloud ? 'iCloud' : 'Google Drive';
 
+  /// True only once the native store (Play Billing / StoreKit 2) has verified
+  /// an active Supporter subscription in the current app session.
   bool get _hasVerifiedSupporterAccess =>
       donationService.sIsEntitlementVerified.value &&
       donationService.sIsSupporter.value;
 
+  /// Single central gate for all automatic background sync operations.
+  bool get _canAutoSync =>
+      isPlatformSupported &&
+      _provider != null &&
+      sIsEnabled.value &&
+      _hasVerifiedSupporterAccess;
+
+  /// Opens the device-local `cloud_sync_meta` box, restores persisted sync
+  /// metadata, and registers lifecycle and reactive data watchers.
+  ///
+  /// Does not touch Google Sign-In or iCloud until [DonationService] confirms
+  /// a verified active Supporter entitlement and [sIsEnabled] is true.
   Future<void> init() async {
     if (_isInitialized || !isPlatformSupported) return;
 
@@ -382,10 +406,6 @@ class CloudSyncService with WidgetsBindingObserver {
       _setupChangeWatchers();
       _isInitialized = true;
 
-      if (sIsEnabled.value && _hasVerifiedSupporterAccess) {
-        unawaited(_silentReconnectAndSync());
-      }
-
       _logger.i('CloudSyncService: Initialized ($providerName).');
     } on Object catch (e, stack) {
       _logger.e(
@@ -396,6 +416,10 @@ class CloudSyncService with WidgetsBindingObserver {
     }
   }
 
+  /// Registers reactive watchers for:
+  /// 1. Local workout & settings edits (debounced push).
+  /// 2. Store entitlement verification (startup sync or silent cleanup).
+  /// 3. Network recovery after offline training (automatic pending push).
   void _setupChangeWatchers() {
     bool workoutWatcherReady = false;
     effect(() {
@@ -411,7 +435,7 @@ class CloudSyncService with WidgetsBindingObserver {
           workout.totalDuration == 0) {
         return;
       }
-      _onLocalDataChanged();
+      unawaited(markLocalDataUpdated());
     });
 
     bool settingsWatcherReady = false;
@@ -426,25 +450,51 @@ class CloudSyncService with WidgetsBindingObserver {
         settingsWatcherReady = true;
         return;
       }
-      _onLocalDataChanged();
+      unawaited(markLocalDataUpdated());
     });
 
-    // Wait until store entitlement has been verified before ever reconnecting,
-    // and silently disable stale cloud sync if a subscription has expired.
+    // React once store entitlement verification completes (and whenever
+    // supporter status later changes):
+    // - Verified active Supporter with sync ON -> silent startup sync.
+    // - Verified non-Supporter with stale sync ON -> silently disable.
     effect(() {
       final bool isVerified = donationService.sIsEntitlementVerified.value;
       final bool isSupporter = donationService.sIsSupporter.value;
       if (!isVerified) return;
 
       if (isSupporter && sIsEnabled.value && !sIsConnected.value) {
-        unawaited(_silentReconnectAndSync());
+        unawaited(_runStartupSync());
       } else if (!isSupporter && (sIsEnabled.value || sIsConnected.value)) {
         unawaited(_disableSilentlyForExpiredSupporter());
       }
     });
+
+    // When connectivity returns after an offline session, push pending local
+    // changes automatically for Supporters with Cloud Sync enabled.
+    bool connectivityWatcherReady = false;
+    effect(() {
+      final bool isOnline = sIsOnline.value;
+      if (!connectivityWatcherReady) {
+        connectivityWatcherReady = true;
+        return;
+      }
+      if (isOnline && _hasUnsyncedLocalChanges && _canAutoSync) {
+        _debounceTimer?.cancel();
+        unawaited(syncNow(showProgressToast: true));
+      }
+    });
   }
 
-  Future<void> _disableSilentlyForExpiredSupporter() async {
+  /// Waits for the first frame so the toast overlay is mounted, then runs a
+  /// silent startup sync with live progress feedback (or an offline reminder).
+  Future<void> _runStartupSync() async {
+    if (!_canAutoSync) return;
+    await WidgetsBinding.instance.endOfFrame;
+    await syncNow(showProgressToast: true);
+  }
+
+  /// Resets in-memory and persisted sync flags without touching user workouts.
+  Future<void> _clearLocalSyncState() async {
     _debounceTimer?.cancel();
     _resumedFollowUpTimer?.cancel();
     _hasUnsyncedLocalChanges = false;
@@ -454,37 +504,50 @@ class CloudSyncService with WidgetsBindingObserver {
 
     await _metaBox?.put('enabled', 'false');
     await _metaBox?.delete('accountLabel');
+  }
+
+  Future<void> _disableSilentlyForExpiredSupporter() async {
+    await _clearLocalSyncState();
     _logger.i(
       'CloudSyncService: Disabled stale cloud sync (no active supporter '
       'entitlement).',
     );
   }
 
-  void _onLocalDataChanged() {
-    if (_isApplyingCloudRestore) return;
-    _localUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
-    _hasUnsyncedLocalChanges = true;
-    unawaited(_metaBox?.put('localUpdatedAtMs', '$_localUpdatedAtMs'));
+  /// Attempts to connect to the platform cloud provider and persists the
+  /// account label when returned. Returns true if connected.
+  Future<bool> _connectProvider({required bool interactive}) async {
+    if (_provider == null) return false;
+    final String? account = await _provider!.connect(interactive: interactive);
+    if (account == null) return false;
 
-    if (!sIsEnabled.value ||
-        !sIsConnected.value ||
-        !_hasVerifiedSupporterAccess) {
-      return;
+    sIsConnected.value = true;
+    if (account.isNotEmpty) {
+      sAccountLabel.value = account;
+      await _metaBox?.put('accountLabel', account);
     }
+    return true;
+  }
 
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(_pushDebounce, () {
-      unawaited(syncNow());
-    });
+  void _showOfflinePendingToast() {
+    ToastService.showWarning(
+      title: 'Sync Pending (Offline)',
+      subtitle:
+          'No internet connection. Your data will sync to $providerName '
+          'once Wi-Fi or mobile data is available.',
+    );
+  }
+
+  ToastificationItem _showSyncProgressToast() {
+    return ToastService.showSyncProgress(
+      title: 'Syncing with $providerName...',
+      subtitle: 'Please keep GYMPLY open until sync finishes.',
+    );
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!isPlatformSupported ||
-        !sIsEnabled.value ||
-        !_hasVerifiedSupporterAccess) {
-      return;
-    }
+    if (!_canAutoSync) return;
 
     if (state == AppLifecycleState.resumed) {
       unawaited(syncNow());
@@ -505,38 +568,20 @@ class CloudSyncService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _silentReconnectAndSync() async {
-    if (_provider == null ||
-        !sIsEnabled.value ||
-        !_hasVerifiedSupporterAccess) {
-      return;
-    }
-    try {
-      final String? account = await _provider!.connect(interactive: false);
-      if (account != null) {
-        sIsConnected.value = true;
-        if (account.isNotEmpty) {
-          sAccountLabel.value = account;
-          await _metaBox?.put('accountLabel', account);
-        }
-        await syncNow();
-      }
-    } on Object catch (e) {
-      _logger.w('CloudSyncService: Silent reconnect skipped: $e');
-    }
-  }
-
-  /// Connects to Google Drive (Android) or iCloud Drive (iOS), enables
-  /// automatic sync, and performs an immediate first sync (pulling existing
-  /// cloud backup if present before ever pushing).
+  /// Interactively connects to Google Drive (Android) or iCloud Drive (iOS),
+  /// enables automatic sync, and performs an immediate first sync (pulling any
+  /// existing cloud backup before ever pushing).
   Future<bool> enableAndConnect() async {
-    if (!isPlatformSupported || _provider == null) return false;
-    if (!_hasVerifiedSupporterAccess) return false;
+    if (!isPlatformSupported ||
+        _provider == null ||
+        !_hasVerifiedSupporterAccess) {
+      return false;
+    }
 
     sIsSyncing.value = true;
     try {
-      final String? account = await _provider!.connect(interactive: true);
-      if (account == null) {
+      final bool connected = await _connectProvider(interactive: true);
+      if (!connected) {
         ToastService.showWarning(
           title: '$providerName Unavailable',
           subtitle: isIOSICloud
@@ -547,11 +592,8 @@ class CloudSyncService with WidgetsBindingObserver {
         return false;
       }
 
-      sIsConnected.value = true;
       sIsEnabled.value = true;
-      sAccountLabel.value = account;
       await _metaBox?.put('enabled', 'true');
-      await _metaBox?.put('accountLabel', account);
 
       ToastService.showSuccess(
         title: '$providerName Connected',
@@ -577,17 +619,10 @@ class CloudSyncService with WidgetsBindingObserver {
     }
   }
 
-  /// Disables automatic cloud sync and signs out (on Android).
+  /// Disables automatic cloud sync and signs out on Android.
   /// Never deletes local or remote backup data.
   Future<void> disableAndDisconnect() async {
-    _debounceTimer?.cancel();
-    _resumedFollowUpTimer?.cancel();
-    sIsEnabled.value = false;
-    sIsConnected.value = false;
-    sAccountLabel.value = null;
-
-    await _metaBox?.put('enabled', 'false');
-    await _metaBox?.delete('accountLabel');
+    await _clearLocalSyncState();
 
     try {
       await _provider?.disconnect();
@@ -601,32 +636,69 @@ class CloudSyncService with WidgetsBindingObserver {
     );
   }
 
-  /// Runs a smart bidirectional sync check:
-  /// 1. Reads remote metadata (< 1 KB) first.
-  /// 2. If remote is newer OR this device has no local data yet -> Pulls &
+  /// Marks local Hive data as updated right now so cloud sync knows this
+  /// device holds newer changes than the last synced snapshot.
+  ///
+  /// - When [syncImmediately] is `false` (default, used by reactive watchers),
+  ///   schedules a debounced background push if Cloud Sync is connected.
+  /// - When [syncImmediately] is `true` (used after saving a workout or
+  ///   restoring a manual `.zip` backup), pushes immediately with progress
+  ///   feedback (or an offline reminder).
+  /// - Completely silent / no network activity for free users or when Cloud
+  ///   Sync is disabled.
+  Future<void> markLocalDataUpdated({bool syncImmediately = false}) async {
+    if (!isPlatformSupported || _isApplyingCloudRestore) return;
+
+    _localUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    _hasUnsyncedLocalChanges = true;
+    await _metaBox?.put('localUpdatedAtMs', '$_localUpdatedAtMs');
+
+    if (!_canAutoSync) return;
+
+    _debounceTimer?.cancel();
+    if (syncImmediately) {
+      await syncNow(showProgressToast: true);
+    } else if (sIsConnected.value) {
+      _debounceTimer = Timer(_pushDebounce, () {
+        unawaited(syncNow());
+      });
+    }
+  }
+
+  /// Runs a smart bidirectional sync check for verified Supporters:
+  /// 1. Checks connectivity first (shows an offline reminder when appropriate).
+  /// 2. Connects silently (or interactively if [userInitiated] is true).
+  /// 3. Reads remote metadata (< 1 KB) first.
+  /// 4. If remote is newer OR this device has no local data yet -> pulls &
   ///    restores the cloud backup (an empty device never overwrites cloud).
-  /// 3. Otherwise, if local has data and is newer -> Pushes snapshot + meta.
-  Future<void> syncNow({bool userInitiated = false}) async {
-    if (!isPlatformSupported ||
-        _provider == null ||
-        sIsSyncing.value ||
-        !sIsEnabled.value ||
-        !_hasVerifiedSupporterAccess) {
+  /// 5. Otherwise, if local has data and is newer -> pushes snapshot + meta.
+  Future<void> syncNow({
+    bool userInitiated = false,
+    bool showProgressToast = false,
+  }) async {
+    if (!_canAutoSync || sIsSyncing.value) return;
+
+    if (!sIsOnline.value) {
+      if (userInitiated || showProgressToast) {
+        _showOfflinePendingToast();
+      }
       return;
     }
 
     sIsSyncing.value = true;
+    ToastificationItem? progressToast;
     try {
+      // Connect before showing the progress toast so an unauthorized silent
+      // check returns cleanly without flashing UI.
       if (!sIsConnected.value) {
-        final String? account = await _provider!.connect(
+        final bool connected = await _connectProvider(
           interactive: userInitiated,
         );
-        if (account == null) return;
-        sIsConnected.value = true;
-        if (account.isNotEmpty) {
-          sAccountLabel.value = account;
-          await _metaBox?.put('accountLabel', account);
-        }
+        if (!connected) return;
+      }
+
+      if (userInitiated || showProgressToast) {
+        progressToast = _showSyncProgressToast();
       }
 
       final _CloudSyncMeta? remoteMeta = await _readRemoteMeta();
@@ -636,12 +708,13 @@ class CloudSyncService with WidgetsBindingObserver {
       // backup.
       if (remoteMeta != null &&
           (!localHasData || remoteMeta.updatedAtMs > _localUpdatedAtMs)) {
+        progressToast ??= _showSyncProgressToast();
+
         final Uint8List? remoteZip = await _provider!.readFile(_backupFileName);
         if (remoteZip != null && remoteZip.isNotEmpty) {
           _isApplyingCloudRestore = true;
           final bool restored = await backupService.applyCloudRestoreBytes(
             remoteZip,
-            preserveSupporter: donationService.sIsSupporter.value,
           );
           _isApplyingCloudRestore = false;
 
@@ -649,6 +722,8 @@ class CloudSyncService with WidgetsBindingObserver {
             _localUpdatedAtMs = remoteMeta.updatedAtMs;
             _hasUnsyncedLocalChanges = false;
             await _recordSyncSuccess();
+            ToastService.dismiss(progressToast);
+            progressToast = null;
             ToastService.showSuccess(
               title: 'Synced from $providerName',
               subtitle: 'Your latest workout backup has been restored.',
@@ -664,6 +739,8 @@ class CloudSyncService with WidgetsBindingObserver {
               _localUpdatedAtMs > remoteMeta.updatedAtMs ||
               _hasUnsyncedLocalChanges ||
               userInitiated)) {
+        progressToast ??= _showSyncProgressToast();
+
         final Uint8List? snapshot = await backupService
             .createCloudSnapshotBytes();
         if (snapshot == null) return;
@@ -688,7 +765,9 @@ class CloudSyncService with WidgetsBindingObserver {
 
         _hasUnsyncedLocalChanges = false;
         await _recordSyncSuccess();
-        if (userInitiated) {
+        ToastService.dismiss(progressToast);
+        progressToast = null;
+        if (userInitiated || showProgressToast) {
           ToastService.showSuccess(
             title: 'Backup Synced',
             subtitle: 'Your latest workout data is saved to $providerName.',
@@ -698,6 +777,8 @@ class CloudSyncService with WidgetsBindingObserver {
       }
 
       await _recordSyncSuccess();
+      ToastService.dismiss(progressToast);
+      progressToast = null;
       if (userInitiated) {
         ToastService.showSuccess(
           title: 'Already Up to Date',
@@ -706,18 +787,21 @@ class CloudSyncService with WidgetsBindingObserver {
       }
     } on Object catch (e, stack) {
       _isApplyingCloudRestore = false;
+      ToastService.dismiss(progressToast);
+      progressToast = null;
       _logger.e(
         'CloudSyncService: Sync with $providerName failed',
         error: e,
         stackTrace: stack,
       );
-      if (userInitiated) {
+      if (userInitiated || showProgressToast) {
         ToastService.showError(
           title: 'Sync Failed',
           subtitle: 'Could not sync with $providerName: $e',
         );
       }
     } finally {
+      ToastService.dismiss(progressToast);
       sIsSyncing.value = false;
     }
   }

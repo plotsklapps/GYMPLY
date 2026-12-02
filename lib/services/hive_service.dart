@@ -81,6 +81,18 @@ class HiveService {
       rethrow;
     }
   }
+
+  /// Closes only the 4 user-data boxes (`workouts`, `routines`, `settings`,
+  /// `bodymetrics`), leaving device-local boxes (`cloud_sync_meta`,
+  /// `ios_interval_state`) open and untouched.
+  Future<void> closeUserBoxes() async {
+    await Future.wait<void>(<Future<void>>[
+      if (_workoutBox.isOpen) _workoutBox.close(),
+      if (_routineBox.isOpen) _routineBox.close(),
+      if (_settingsBox.isOpen) _settingsBox.close(),
+      if (_bodyMetricsBox.isOpen) _bodyMetricsBox.close(),
+    ]);
+  }
 }
 
 // Globalize HiveService.
