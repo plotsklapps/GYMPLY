@@ -181,7 +181,8 @@ class AppSettingsModal extends SignalWidget {
                         ),
                         subtitle: const Text(
                           kIsGithubRelease
-                              ? 'Help keep this open-source app alive'
+                              ? 'Sponsor on GitHub to unlock 50+ themes '
+                                    'and 50+ fonts!'
                               : 'Get access to 50+ themes and 50+ fonts!',
                         ),
                         trailing: const Icon(IconUtils.chevronRight),

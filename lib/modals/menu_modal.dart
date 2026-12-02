@@ -10,6 +10,7 @@ import 'package:gymply/modals/restorebackup_modal.dart';
 import 'package:gymply/modals/webbackupinfo_modal.dart';
 import 'package:gymply/screens/profilescreen/profile_screen.dart';
 import 'package:gymply/services/backup_service.dart';
+import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/modal_service.dart';
@@ -261,6 +262,22 @@ class MenuModal extends SignalWidget {
                     ),
                     title: const Text('Support GYMPLY.'),
                     subtitle: const Text('Help keep this app free and private'),
+                    trailing: const Icon(IconUtils.chevronRight),
+                  )
+                else if (kIsGithubRelease)
+                  ListTile(
+                    onTap: () async {
+                      await launchUrl(
+                        Uri.parse(kGithubSponsorsUrl),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                    leading: Icon(
+                      IconUtils.sparkles,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    title: const Text('GitHub Sponsor'),
+                    subtitle: const Text('Thank you for supporting GYMPLY.'),
                     trailing: const Icon(IconUtils.chevronRight),
                   )
                 else if (!kIsWeb && (Platform.isIOS || Platform.isAndroid))

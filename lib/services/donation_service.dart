@@ -299,6 +299,16 @@ class DonationService {
     }
   }
 
+  /// Unlocks Supporter themes and fonts locally on the honor system for
+  /// standalone GitHub Releases APK builds (no store billing or cloud sync).
+  Future<void> unlockGithubSponsorPerks() async {
+    if (!kIsGithubRelease) return;
+    await _applyVerifiedSupporterStatus(
+      isSupporter: true,
+      showThankYouToast: true,
+    );
+  }
+
   /// Initiates a native store purchase flow for the selected subscription.
   Future<void> buyProduct(ProductDetails product) async {
     if (kIsWeb) {

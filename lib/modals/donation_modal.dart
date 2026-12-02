@@ -9,16 +9,52 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class DonationModal extends SignalWidget {
+class DonationModal extends SignalStatefulWidget {
   const DonationModal({super.key});
 
+  @override
+  State<DonationModal> createState() => _DonationModalState();
+}
+
+class _DonationModalState extends State<DonationModal> {
   static const String _privacyPolicyUrl = 'https://gymply.org/privacy';
   static const String _termsOfServiceUrl = 'https://gymply.org/terms';
 
-  // Web PWA / GitHub APK ONLY (never rendered or compiled into iOS/Google
-  // Play store builds).
+  // Web PWA ONLY (never rendered or compiled into iOS/Google Play store
+  // builds).
   static const String _webDownloadUrl = 'https://gymply.org';
-  static const String _githubRepoUrl = 'https://github.com/plotsklapps/GYMPLY';
+
+  late final bool _wasSupporterOnOpen;
+  EffectCleanup? _supporterEffect;
+  bool _didAutoClose = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasSupporterOnOpen = donationService.sIsSupporter.value;
+
+    // Automatically close this sheet as soon as a purchase or restore
+    // activates Supporter status so the updated menu/settings sheet behind it
+    // is immediately visible.
+    _supporterEffect = effect(() {
+      final bool isSupporter = donationService.sIsSupporter.value;
+      final bool isVerified = donationService.sIsEntitlementVerified.value;
+      if (!_wasSupporterOnOpen && isSupporter && isVerified && !_didAutoClose) {
+        _didAutoClose = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && Navigator.canPop(context)) {
+            Navigator.pop(context);
+          }
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _supporterEffect?.call();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,75 +178,45 @@ class DonationModal extends SignalWidget {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 20),
-                  if (kGithubSponsorsUrl.isNotEmpty) ...<Widget>[
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () async {
-                          await launchUrl(
-                            Uri.parse(kGithubSponsorsUrl),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        },
-                        icon: const Icon(IconUtils.heart),
-                        label: const Text('SUPPORT VIA GITHUB SPONSORS'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await launchUrl(
+                          Uri.parse(kGithubSponsorsUrl),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                      icon: const Icon(IconUtils.heart),
+                      label: const Text('SUPPORT VIA GITHUB SPONSORS'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await donationService.unlockGithubSponsorPerks();
+                      },
+                      icon: const Icon(IconUtils.sparkles),
+                      label: const Text(
+                        "I'VE SPONSORED — UNLOCK THEMES & FONTS",
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Voluntary gift to support independent development. '
-                      'Store-managed Supporter perks (50+ Themes, 50+ Fonts & '
-                      'Google Drive Sync) are available via Google Play.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'GYMPLY has no servers or tracking, so unlocking 50+ '
+                    'Themes & 50+ Fonts in the standalone APK works on the '
+                    'honor system — one sponsorship unlocks them permanently '
+                    'on this device.\n\n'
+                    'Automatic Cloud Sync requires the Google Play or App '
+                    'Store version.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                  ] else ...<Widget>[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withAlpha(80),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: theme.colorScheme.primary.withAlpha(50),
-                        ),
-                      ),
-                      child: Column(
-                        children: <Widget>[
-                          Text(
-                            'GitHub Sponsors — Coming Soon',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Our GitHub Sponsors profile is currently pending '
-                            'approval. Once live, you will be able to support '
-                            'GYMPLY. directly from here!',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          await launchUrl(
-                            Uri.parse(_githubRepoUrl),
-                            mode: LaunchMode.externalApplication,
-                          );
-                        },
-                        icon: const Icon(IconUtils.github),
-                        label: const Text('STAR GYMPLY. ON GITHUB'),
-                      ),
-                    ),
-                  ],
+                  ),
                   const SizedBox(height: 16),
                 ] else ...<Widget>[
                   Text(

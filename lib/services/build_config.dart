@@ -11,5 +11,4 @@ const bool kIsGithubRelease = bool.fromEnvironment('GITHUB_RELEASE');
 // Single source of truth for the GitHub Sponsors URL (used ONLY in Web PWA
 // and GITHUB_RELEASE APK builds — never compiled into Google Play / App Store
 // builds).
-// Fill in 'https://github.com/sponsors/plotsklapps' once approval is live.
-const String kGithubSponsorsUrl = '';
+const String kGithubSponsorsUrl = 'https://github.com/sponsors/plotsklapps';
