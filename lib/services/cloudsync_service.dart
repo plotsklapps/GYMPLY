@@ -6,16 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/backup_service.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/connectivity_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/toast_service.dart';
-import 'package:gymply/signals/activeworkout_signal.dart';
-import 'package:gymply/signals/bodymetrics_signal.dart';
-import 'package:gymply/theme/flexscheme.dart';
+import 'package:gymply/services/totaltimer_service.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:logger/logger.dart';
@@ -417,39 +414,12 @@ class CloudSyncService with WidgetsBindingObserver {
   }
 
   /// Registers reactive watchers for:
-  /// 1. Local workout & settings edits (debounced push).
+  /// 1. Any write/delete across all 4 user Hive boxes (`workouts`, `routines`,
+  ///    `settings`, `bodymetrics`) via [HiveService.onUserDataChanged].
   /// 2. Store entitlement verification (startup sync or silent cleanup).
   /// 3. Network recovery after offline training (automatic pending push).
   void _setupChangeWatchers() {
-    bool workoutWatcherReady = false;
-    effect(() {
-      final Workout workout = sActiveWorkout.value;
-      if (!workoutWatcherReady) {
-        workoutWatcherReady = true;
-        return;
-      }
-      // Ignore empty new-day placeholder workouts so midnight rollover
-      // never bumps _localUpdatedAtMs above a newer cloud backup.
-      if (!workout.isRoutine &&
-          workout.exercises.isEmpty &&
-          workout.totalDuration == 0) {
-        return;
-      }
-      unawaited(markLocalDataUpdated());
-    });
-
-    bool settingsWatcherReady = false;
-    effect(() {
-      sDarkMode.value;
-      sFlexScheme.value;
-      sFont.value;
-      sAge.value;
-      sHeight.value;
-      sWeight.value;
-      if (!settingsWatcherReady) {
-        settingsWatcherReady = true;
-        return;
-      }
+    hiveService.onUserDataChanged.listen((_) {
       unawaited(markLocalDataUpdated());
     });
 
@@ -708,6 +678,12 @@ class CloudSyncService with WidgetsBindingObserver {
       // backup.
       if (remoteMeta != null &&
           (!localHasData || remoteMeta.updatedAtMs > _localUpdatedAtMs)) {
+        // Never overwrite local state with an automatic background pull while
+        // a live workout timer is actively running.
+        if (!userInitiated && TotalTimer.sTotalTimerRunning.value) {
+          return;
+        }
+
         progressToast ??= _showSyncProgressToast();
 
         final Uint8List? remoteZip = await _provider!.readFile(_backupFileName);

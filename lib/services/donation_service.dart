@@ -9,6 +9,7 @@ import 'package:gymply/services/toast_service.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
+import 'package:toastification/toastification.dart';
 
 /// Manages optional paid Supporter subscriptions (`support_monthly` and
 /// `support_yearly`) across Google Play Billing (Android) and StoreKit (iOS).
@@ -29,6 +30,9 @@ class DonationService {
   final Logger _logger = Logger();
   final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
+  Completer<bool>? _restoreCompleter;
+  bool _isRestoringExplicitly = false;
+  bool _restoredViaStream = false;
 
   /// Subscription product IDs configured in App Store Connect and Play Console.
   static const String idMonthly = 'support_monthly';
@@ -121,19 +125,22 @@ class DonationService {
   }
 
   /// Calls StoreKit 2 `Transaction.currentEntitlements` on iOS to verify
-  /// active subscriptions silently and offline.
-  Future<void> _verifyIOSEntitlement() async {
+  /// active subscriptions silently and offline. Returns the verified status,
+  /// or `null` if the native check could not be completed.
+  Future<bool?> _verifyIOSEntitlement() async {
     try {
       final bool? active = await _storeKitChannel.invokeMethod<bool>(
         'hasActiveEntitlement',
         <String, Object>{'productIds': _kIds.toList()},
       );
-      if (active == null) return;
+      if (active == null) return null;
       await _applyVerifiedSupporterStatus(isSupporter: active);
+      return active;
     } on Object catch (e) {
       _logger.w(
         'DonationService (iOS): StoreKit 2 entitlement check failed: $e',
       );
+      return null;
     }
   }
 
@@ -179,23 +186,82 @@ class DonationService {
   }
 
   /// Explicitly restores past purchases (user-initiated from DonationModal;
-  /// required by Apple App Store Guidelines).
+  /// required by Apple App Store Guidelines) and shows a clear outcome toast:
+  /// - **Success** if an active Supporter subscription is found and restored.
+  /// - **Warning** if no active subscription is found for the signed-in store
+  ///   account.
   Future<void> restorePurchases() async {
+    if (sIsLoading.value) return;
+
     sIsLoading.value = true;
+    _isRestoringExplicitly = true;
+    _restoredViaStream = false;
+
+    ToastificationItem? checkingToast;
     try {
-      await _iap.restorePurchases();
-      _logger.i('DonationService: Restored purchases successfully.');
-      ToastService.showSuccess(
+      if (!sIsAvailable.value) {
+        sIsAvailable.value = await _iap.isAvailable();
+      }
+      if (!sIsAvailable.value) {
+        ToastService.showWarning(
+          title: 'Store Unavailable',
+          subtitle:
+              'Could not connect to the store. Please check your connection '
+              'and try again.',
+        );
+        return;
+      }
+
+      checkingToast = ToastService.showSyncProgress(
         title: 'Restoring Purchases',
         subtitle: 'Checking store for past purchases...',
       );
-    } on Exception catch (e) {
+
+      final bool found;
+      if (!kIsWeb && Platform.isIOS) {
+        await _iap.restorePurchases();
+        final bool? iosActive = await _verifyIOSEntitlement();
+        found = (iosActive ?? false) || _restoredViaStream;
+      } else {
+        final Completer<bool> completer = Completer<bool>();
+        _restoreCompleter = completer;
+        await _iap.restorePurchases();
+        found = await completer.future.timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => sIsSupporter.value,
+        );
+      }
+
+      ToastService.dismiss(checkingToast);
+      checkingToast = null;
+
+      if (found) {
+        _logger.i('DonationService: Active supporter subscription restored.');
+        ToastService.showSuccess(
+          title: 'Purchases Restored',
+          subtitle: 'Your active Supporter subscription has been restored.',
+        );
+      } else {
+        _logger.i('DonationService: No active purchases found for account.');
+        ToastService.showWarning(
+          title: 'No Purchases Found',
+          subtitle:
+              'No active Supporter subscription was found for this account.',
+        );
+      }
+    } on Object catch (e) {
+      ToastService.dismiss(checkingToast);
+      checkingToast = null;
       _logger.e('DonationService: Error restoring purchases: $e');
       ToastService.showError(
-        title: 'Error',
-        subtitle: 'Failed to restore purchases: $e',
+        title: 'Restore Failed',
+        subtitle: 'Could not check past purchases: $e',
       );
     } finally {
+      ToastService.dismiss(checkingToast);
+      _restoreCompleter = null;
+      _isRestoringExplicitly = false;
+      _restoredViaStream = false;
       sIsLoading.value = false;
     }
   }
@@ -296,18 +362,28 @@ class DonationService {
       }
     }
 
+    if (_isRestoringExplicitly && hasValidSubscription) {
+      _restoredViaStream = true;
+    }
+
+    final bool showToast = !_isRestoringExplicitly && hasValidSubscription;
     if (isIOS) {
       if (hasValidSubscription) {
         await _applyVerifiedSupporterStatus(
           isSupporter: true,
-          showThankYouToast: true,
+          showThankYouToast: showToast,
         );
       }
     } else {
       await _applyVerifiedSupporterStatus(
         isSupporter: hasValidSubscription,
-        showThankYouToast: hasValidSubscription,
+        showThankYouToast: showToast,
       );
+    }
+
+    final Completer<bool>? completer = _restoreCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(hasValidSubscription);
     }
   }
 

@@ -381,12 +381,11 @@ class SettingsService with WidgetsBindingObserver {
   Future<void> updateIsSupporter({required bool value}) async {
     try {
       final Settings? settings = _settingsBox.get('settings');
-      if (settings != null) {
-        await _settingsBox.put(
-          'settings',
-          settings.copyWith(isSupporter: value),
-        );
-      }
+      if (settings == null || settings.isSupporter == value) return;
+      await _settingsBox.put(
+        'settings',
+        settings.copyWith(isSupporter: value),
+      );
       _logger.i('SettingsService: isSupporter updated to $value');
     } on Object catch (e, stackTrace) {
       _logger.e(

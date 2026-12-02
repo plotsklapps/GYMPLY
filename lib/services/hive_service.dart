@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:gymply/models/bodymetrics_model.dart';
 import 'package:gymply/models/routine_model.dart';
 import 'package:gymply/models/settings_model.dart';
@@ -29,6 +31,15 @@ class HiveService {
   late Box<Routine> _routineBox;
   late Box<Settings> _settingsBox;
   late Box<BodyMetric> _bodyMetricsBox;
+
+  final StreamController<void> _userDataChangedController =
+      StreamController<void>.broadcast();
+  final List<StreamSubscription<BoxEvent>> _boxWatchSubscriptions =
+      <StreamSubscription<BoxEvent>>[];
+
+  /// Fires whenever any entry in the 4 synced user-data Hive boxes (`workouts`,
+  /// `routines`, `settings`, `bodymetrics`) is written or deleted.
+  Stream<void> get onUserDataChanged => _userDataChangedController.stream;
 
   // Box names.
   static const String _workoutBoxName = 'workouts';
@@ -62,6 +73,8 @@ class HiveService {
       _settingsBox = await Hive.openBox<Settings>(_settingsBoxName);
       _bodyMetricsBox = await Hive.openBox<BodyMetric>(_bodyMetricsBoxName);
 
+      await _attachBoxWatchers();
+
       // Log success.
       _logger.i('HiveService: All boxes initialized successfully');
     } catch (e, stackTrace) {
@@ -86,12 +99,36 @@ class HiveService {
   /// `bodymetrics`), leaving device-local boxes (`cloud_sync_meta`,
   /// `ios_interval_state`) open and untouched.
   Future<void> closeUserBoxes() async {
+    await _detachBoxWatchers();
     await Future.wait<void>(<Future<void>>[
       if (_workoutBox.isOpen) _workoutBox.close(),
       if (_routineBox.isOpen) _routineBox.close(),
       if (_settingsBox.isOpen) _settingsBox.close(),
       if (_bodyMetricsBox.isOpen) _bodyMetricsBox.close(),
     ]);
+  }
+
+  Future<void> _attachBoxWatchers() async {
+    await _detachBoxWatchers();
+    void notify(BoxEvent _) {
+      if (!_userDataChangedController.isClosed) {
+        _userDataChangedController.add(null);
+      }
+    }
+
+    _boxWatchSubscriptions.addAll(<StreamSubscription<BoxEvent>>[
+      _workoutBox.watch().listen(notify),
+      _routineBox.watch().listen(notify),
+      _settingsBox.watch().listen(notify),
+      _bodyMetricsBox.watch().listen(notify),
+    ]);
+  }
+
+  Future<void> _detachBoxWatchers() async {
+    for (final StreamSubscription<BoxEvent> sub in _boxWatchSubscriptions) {
+      await sub.cancel();
+    }
+    _boxWatchSubscriptions.clear();
   }
 }
 
