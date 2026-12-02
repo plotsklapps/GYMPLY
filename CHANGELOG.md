@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.2+105] - 2026-12-02
+- **Cloud Sync Improvements (Supporter Perk):**
+  - **Full Data Sync:** All local data (workouts, routines, body metrics, themes, fonts, and settings) now syncs automatically across devices via Google Drive or iCloud Drive.
+  - **Live Status & Offline Handling:** Added sync progress toasts, offline pending alerts with automatic upload when back online, active-timer protection during background pulls, and improved iOS/iPadOS iCloud refresh reliability.
+  - **Next-Day Workout Rollover:** Returning to the app on a new day now automatically starts a fresh workout screen while keeping yesterday's session safely in your history.
+- **Subscriptions & Sign-In Experience:**
+  - **Zero Unsolicited Popups:** Replaced automatic Google Sign-In prompts on Android with strictly silent checks and added silent StoreKit 2 entitlement verification on iOS.
+  - **Smoother Purchase Flow:** Added clear feedback toasts when restoring purchases and automatically close the Supporter modal once a subscription activates.
+- **GitHub APK & Web PWA Support:**
+  - Enabled **GitHub Sponsors** (`https://github.com/sponsors/plotsklapps`) on the standalone GitHub APK and Web PWA, including a one-tap honor-system unlock for all 50+ themes and 50+ fonts in the GitHub APK.
+- **Stability & Bug Fixes:**
+  - Fixed an Android release crash when granting notification permissions during onboarding.
+  - Fixed a local database (`Hive`) error that could occur after restoring a manual `.zip` backup and ensured manual restores preserve the device's active store entitlement.
+
 ## [0.1.1+102] - 2026-12-01
 - **iOS / iPadOS App Store Submission Polish & Compliance:**
   - **App Store Update Compliance (Guideline 2.5.2):** Guarded `UpdateService.checkForUpdates()` on iOS so external GitHub/APK links are never triggered on iOS/iPadOS, and updated `AboutModal` to display a clean static *"App Version • Updates via App Store"* row on iOS while keeping Android update checks unchanged.
