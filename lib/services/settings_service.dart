@@ -21,12 +21,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-// Central provider for user preferences and UI configuration.
+/// Central provider for user preferences, Supporter perks, and UI
+/// configuration persisted in `settings.hive`.
 class SettingsService with WidgetsBindingObserver {
-  // Singleton pattern.
-  factory SettingsService() {
-    return _instance;
-  }
+  /// Returns the singleton [SettingsService] instance.
+  factory SettingsService() => _instance;
 
   SettingsService._internal();
   static final SettingsService _instance = SettingsService._internal();
@@ -34,17 +33,25 @@ class SettingsService with WidgetsBindingObserver {
 
   // Reference to settings box from HiveService.
   late Box<Settings> _settingsBox;
+  bool _isObserverAttached = false;
+  EffectCleanup? _wakelockEffect;
 
-  // Initialize SettingsService.
+  /// Loads persisted settings into reactive signals and starts keeping screen
+  /// wakelock synced with app lifecycle transitions.
   void init() {
     _settingsBox = hiveService.settingsBox;
     loadSettings();
 
-    // Start observing app lifecycle to re-apply wakelock on resume.
-    WidgetsBinding.instance.addObserver(this);
+    // Register lifecycle observer only once (init() is called again after
+    // local or cloud backup restores).
+    if (!_isObserverAttached) {
+      WidgetsBinding.instance.addObserver(this);
+      _isObserverAttached = true;
+    }
 
-    // Reactive effect to toggle wakelock whenever the signal changes.
-    effect(() {
+    // Dispose any previous wakelock listener before registering a new one.
+    _wakelockEffect?.call();
+    _wakelockEffect = effect(() {
       unawaited(WakelockPlus.toggle(enable: sWakelock.value));
     });
 
@@ -377,7 +384,10 @@ class SettingsService with WidgetsBindingObserver {
     }
   }
 
-  // Update Supporter Status.
+  /// Persists the device's Supporter status when it actually changes.
+  ///
+  /// The no-op guard prevents redundant Hive writes during startup checks that
+  /// would otherwise trigger unnecessary Cloud Sync debounces.
   Future<void> updateIsSupporter({required bool value}) async {
     try {
       final Settings? settings = _settingsBox.get('settings');
@@ -396,12 +406,12 @@ class SettingsService with WidgetsBindingObserver {
     }
   }
 
-  // Get current Supporter Status from Hive.
-  bool get isSupporter {
-    return _settingsBox.get('settings')?.isSupporter ?? false;
-  }
+  /// Returns whether the cached local settings flag marks this device as a
+  /// Supporter.
+  bool get isSupporter => _settingsBox.get('settings')?.isSupporter ?? false;
 
-  // Reset perks if no longer a supporter.
+  /// Resets Supporter-only theme and font selections back to free defaults if
+  /// this device no longer holds Supporter status.
   void verifySupporterPerks() {
     if (!isSupporter) {
       // Check if current scheme is one of the free ones.
@@ -496,72 +506,60 @@ class SettingsService with WidgetsBindingObserver {
       }
     }
 
+    // Converts strength exercise weights in a workout exercise list, returning
+    // the updated list or null if no strength exercises were present.
+    List<WorkoutExercise>? migrateStrengthExercises(
+      List<WorkoutExercise> exercises,
+    ) {
+      bool changed = false;
+      final List<WorkoutExercise> updated = <WorkoutExercise>[];
+      for (final WorkoutExercise ex in exercises) {
+        if (ex is StrengthExercise) {
+          changed = true;
+          final double? newWeightInput = ex.weightInput != null
+              ? round(ex.weightInput! * factor)
+              : null;
+          final List<StrengthSet> newSets = ex.sets
+              .map(
+                (StrengthSet s) => StrengthSet(
+                  weight: round(s.weight * factor),
+                  reps: s.reps,
+                ),
+              )
+              .toList();
+          updated.add(ex.copyWith(weightInput: newWeightInput, sets: newSets));
+        } else {
+          updated.add(ex);
+        }
+      }
+      return changed ? updated : null;
+    }
+
     // 3. Migrate workouts history box.
     final List<dynamic> workoutKeys = hiveService.workoutBox.keys.toList();
     for (final dynamic key in workoutKeys) {
       final Workout? workout = hiveService.workoutBox.get(key);
-      if (workout != null) {
-        bool workoutChanged = false;
-        final List<WorkoutExercise> updatedExercises = <WorkoutExercise>[];
-
-        for (final WorkoutExercise ex in workout.exercises) {
-          if (ex is StrengthExercise) {
-            workoutChanged = true;
-            final double? newWeightInput = ex.weightInput != null
-                ? round(ex.weightInput! * factor)
-                : null;
-            final List<StrengthSet> newSets = ex.sets.map((StrengthSet s) {
-              return StrengthSet(
-                weight: round(s.weight * factor),
-                reps: s.reps,
-              );
-            }).toList();
-
-            updatedExercises.add(
-              ex.copyWith(weightInput: newWeightInput, sets: newSets),
-            );
-          } else {
-            updatedExercises.add(ex);
-          }
-        }
-
-        if (workoutChanged) {
-          await hiveService.workoutBox.put(
-            key,
-            workout.copyWith(exercises: updatedExercises),
-          );
-        }
+      if (workout == null) continue;
+      final List<WorkoutExercise>? updatedExercises = migrateStrengthExercises(
+        workout.exercises,
+      );
+      if (updatedExercises != null) {
+        await hiveService.workoutBox.put(
+          key,
+          workout.copyWith(exercises: updatedExercises),
+        );
       }
     }
 
     // 4. Migrate active workout session.
     final Workout active = sActiveWorkout.value;
-    bool activeChanged = false;
-    final List<WorkoutExercise> updatedActiveExercises = <WorkoutExercise>[];
-
-    for (final WorkoutExercise ex in active.exercises) {
-      if (ex is StrengthExercise) {
-        activeChanged = true;
-        final double? newWeightInput = ex.weightInput != null
-            ? round(ex.weightInput! * factor)
-            : null;
-        final List<StrengthSet> newSets = ex.sets.map((StrengthSet s) {
-          return StrengthSet(weight: round(s.weight * factor), reps: s.reps);
-        }).toList();
-
-        updatedActiveExercises.add(
-          ex.copyWith(weightInput: newWeightInput, sets: newSets),
-        );
-      } else {
-        updatedActiveExercises.add(ex);
-      }
-    }
-
-    if (activeChanged) {
+    final List<WorkoutExercise>? updatedActiveExercises =
+        migrateStrengthExercises(active.exercises);
+    if (updatedActiveExercises != null) {
       sActiveWorkout.value = active.copyWith(exercises: updatedActiveExercises);
     }
   }
 }
 
-// Globalize SettingsService.
+/// Global singleton instance of [SettingsService].
 final SettingsService settingsService = SettingsService();

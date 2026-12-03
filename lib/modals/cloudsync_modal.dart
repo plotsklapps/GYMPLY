@@ -8,26 +8,25 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Modal sheet for configuring automatic Cloud Backup Sync (Apple iCloud Drive
+/// on iOS/iPadOS, Google Drive hidden `appDataFolder` on Android).
 class CloudSyncModal extends SignalWidget {
+  /// Creates the [CloudSyncModal].
   const CloudSyncModal({super.key});
-
-  String _formatLastSynced(DateTime? dt) {
-    if (dt == null) return 'Not synced yet';
-    return DateFormat('MMM d, HH:mm').format(dt);
-  }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final bool isSupporter =
-        donationService.sIsSupporter.value &&
-        donationService.sIsEntitlementVerified.value;
+    final bool isSupporter = donationService.hasVerifiedSupporter;
     final bool isEnabled = cloudSyncService.sIsEnabled.value;
     final bool isConnected = cloudSyncService.sIsConnected.value;
     final bool isSyncing = cloudSyncService.sIsSyncing.value;
     final DateTime? lastSynced = cloudSyncService.sLastSyncedAt.value;
     final String? accountLabel = cloudSyncService.sAccountLabel.value;
     final String provider = cloudSyncService.providerName;
+    final String lastSyncedLabel = lastSynced == null
+        ? 'Not synced yet'
+        : DateFormat('MMM d, HH:mm').format(lastSynced);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -147,9 +146,7 @@ class CloudSyncModal extends SignalWidget {
                         accountLabel ?? provider,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: Text(
-                        'Last synced: ${_formatLastSynced(lastSynced)}',
-                      ),
+                      subtitle: Text('Last synced: $lastSyncedLabel'),
                     ),
                   ),
                   const SizedBox(height: 16),

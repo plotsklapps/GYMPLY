@@ -8,25 +8,27 @@ import 'package:gymply/services/toast_service.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:logger/logger.dart';
 
-// Central provider for Hive database access. It knows where the data is
-// stored.
-//
-// init(): Opens workouts, settings and bodymetrics boxes.
-// getters: workoutBox, settingsBox, bodyMetricsBox provide Hive box
-//          instances to all other services.
-
+/// Central provider for GYMPLY's 4 user-data Hive boxes (`workouts`,
+/// `routines`, `settings`, `bodymetrics`).
+///
+/// Device-local operational boxes (such as `cloud_sync_meta` and
+/// `ios_interval_state`) are managed by their respective services so backup
+/// exports/restores can safely close and replace user data without disrupting
+/// sync metadata or active background timers.
 class HiveService {
-  // Singleton pattern.
-  factory HiveService() {
-    return _instance;
-  }
+  /// Returns the singleton [HiveService] instance.
+  factory HiveService() => _instance;
 
   HiveService._internal();
   static final HiveService _instance = HiveService._internal();
 
   final Logger _logger = Logger();
 
-  // Hive boxes.
+  static const String _workoutBoxName = 'workouts';
+  static const String _routineBoxName = 'routines';
+  static const String _settingsBoxName = 'settings';
+  static const String _bodyMetricsBoxName = 'bodymetrics';
+
   late Box<Workout> _workoutBox;
   late Box<Routine> _routineBox;
   late Box<Settings> _settingsBox;
@@ -41,56 +43,53 @@ class HiveService {
   /// `routines`, `settings`, `bodymetrics`) is written or deleted.
   Stream<void> get onUserDataChanged => _userDataChangedController.stream;
 
-  // Box names.
-  static const String _workoutBoxName = 'workouts';
-  static const String _routineBoxName = 'routines';
-  static const String _settingsBoxName = 'settings';
-  static const String _bodyMetricsBoxName = 'bodymetrics';
+  /// Hive box storing completed and active [Workout] records keyed by date.
+  Box<Workout> get workoutBox => _workoutBox;
 
-  // Getters for boxes.
-  Box<Workout> get workoutBox {
-    return _workoutBox;
-  }
+  /// Hive box storing reusable [Routine] templates.
+  Box<Routine> get routineBox => _routineBox;
 
-  Box<Routine> get routineBox {
-    return _routineBox;
-  }
+  /// Hive box storing app preferences and Supporter settings.
+  Box<Settings> get settingsBox => _settingsBox;
 
-  Box<Settings> get settingsBox {
-    return _settingsBox;
-  }
+  /// Hive box storing historical [BodyMetric] snapshots.
+  Box<BodyMetric> get bodyMetricsBox => _bodyMetricsBox;
 
-  Box<BodyMetric> get bodyMetricsBox {
-    return _bodyMetricsBox;
-  }
-
-  // Initialize Hive Boxes.
+  /// Opens all 4 user-data Hive boxes and attaches change watchers so
+  /// Cloud Sync reacts automatically to every local write or deletion.
   Future<void> init() async {
     try {
-      // Open or create Hive boxes.
       _workoutBox = await Hive.openBox<Workout>(_workoutBoxName);
       _routineBox = await Hive.openBox<Routine>(_routineBoxName);
       _settingsBox = await Hive.openBox<Settings>(_settingsBoxName);
       _bodyMetricsBox = await Hive.openBox<BodyMetric>(_bodyMetricsBoxName);
 
-      await _attachBoxWatchers();
+      // Re-attach box watchers (init() is also called after backup restores).
+      await _detachBoxWatchers();
+      void notify(BoxEvent _) {
+        if (!_userDataChangedController.isClosed) {
+          _userDataChangedController.add(null);
+        }
+      }
 
-      // Log success.
+      _boxWatchSubscriptions.addAll(<StreamSubscription<BoxEvent>>[
+        _workoutBox.watch().listen(notify),
+        _routineBox.watch().listen(notify),
+        _settingsBox.watch().listen(notify),
+        _bodyMetricsBox.watch().listen(notify),
+      ]);
+
       _logger.i('HiveService: All boxes initialized successfully');
     } catch (e, stackTrace) {
-      // Log error.
       _logger.e(
         'HiveService: Failed to initialize Hive boxes',
         error: e,
         stackTrace: stackTrace,
       );
-
-      // Show toast to user.
       ToastService.showError(
         title: 'Storage Error',
         subtitle: 'Failed to load app data. Please restart the app.',
       );
-
       rethrow;
     }
   }
@@ -108,22 +107,7 @@ class HiveService {
     ]);
   }
 
-  Future<void> _attachBoxWatchers() async {
-    await _detachBoxWatchers();
-    void notify(BoxEvent _) {
-      if (!_userDataChangedController.isClosed) {
-        _userDataChangedController.add(null);
-      }
-    }
-
-    _boxWatchSubscriptions.addAll(<StreamSubscription<BoxEvent>>[
-      _workoutBox.watch().listen(notify),
-      _routineBox.watch().listen(notify),
-      _settingsBox.watch().listen(notify),
-      _bodyMetricsBox.watch().listen(notify),
-    ]);
-  }
-
+  /// Cancels active box watch subscriptions before closing or reopening boxes.
   Future<void> _detachBoxWatchers() async {
     for (final StreamSubscription<BoxEvent> sub in _boxWatchSubscriptions) {
       await sub.cancel();
@@ -132,5 +116,5 @@ class HiveService {
   }
 }
 
-// Globalize HiveService.
+/// Global singleton instance of [HiveService].
 final HiveService hiveService = HiveService();

@@ -79,7 +79,7 @@ void main() async {
     );
   }
 
-  // Initialize Hive CE.~
+  // Initialize Hive CE.
   await Hive.initFlutter();
 
   // Register Hive Adapters, when altered, run:
@@ -127,7 +127,10 @@ void main() async {
   runApp(const MainEntry());
 }
 
+/// Root widget wrapping the app in [ToastificationWrapper] and routing new
+/// users through [OnboardingScreen] before entering [HomeScreen].
 class MainEntry extends SignalWidget {
+  /// Creates the root [MainEntry] widget.
   const MainEntry({super.key});
 
   @override

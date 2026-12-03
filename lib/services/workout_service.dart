@@ -22,29 +22,24 @@ import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:uuid/uuid.dart';
 
-// Central provider managing state and logic of active and completed
-// workouts. It knows how to train.
-//
-// init(): Set up the active session (resume today's workout or create
-//         fresh one) and sync timer.
-
+/// Central provider managing state and persistence for active and historical
+/// [Workout] sessions.
 class WorkoutService {
-  // Singleton pattern.
-  factory WorkoutService() {
-    return _instance;
-  }
+  /// Returns the singleton [WorkoutService] instance.
+  factory WorkoutService() => _instance;
 
   WorkoutService._internal();
   static final WorkoutService _instance = WorkoutService._internal();
 
   final Logger _logger = Logger();
 
-  // Hive box.
+  // Hive box reference and lifecycle state.
   late Box<Workout> _workoutBox;
   bool _isInitialized = false;
   EffectCleanup? _autoSaveEffect;
 
-  // Initialize Hive Boxes and load today's state.
+  /// Loads workout history from Hive, initializes today's active workout, and
+  /// registers the reactive auto-save listener for live sessions.
   Future<void> init() async {
     // Log status.
     _logger.i('WorkoutService: Initializing Hive box and loading state');
@@ -126,6 +121,8 @@ class WorkoutService {
     sWorkoutHistory.value = _workoutBox.values.toList();
   }
 
+  /// Loads today's saved workout from Hive, or creates a clean empty session
+  /// for today and clears any stale exercise selection from an earlier day.
   void _loadActiveWorkoutForToday() {
     final DateTime now = DateTime.now();
     final String todayKey = DateFormat('yyyyMMdd').format(now);
@@ -175,7 +172,9 @@ class WorkoutService {
     }
   }
 
-  // Finish current workout.
+  /// Finalizes and persists the active workout with optional [title], [notes],
+  /// and [imagePaths], pauses the total timer, and triggers an immediate
+  /// Cloud Sync upload for active Supporters.
   Future<void> finishWorkout({
     String? title,
     String? notes,
@@ -229,7 +228,8 @@ class WorkoutService {
     }
   }
 
-  // Delete workout by dateKey.
+  /// Permanently deletes the workout identified by [dateKey] from Hive and
+  /// resets the active workout screen if that session was currently loaded.
   Future<void> deleteWorkout(String dateKey) async {
     try {
       // Remove from Hive.

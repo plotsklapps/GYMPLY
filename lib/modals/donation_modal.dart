@@ -9,7 +9,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Modal sheet presenting platform-appropriate ways to support GYMPLY:
+/// - **Web PWA (`kIsWeb`):** links to native apps and voluntary GitHub
+///   Sponsors gift.
+/// - **GitHub APK (`kIsGithubRelease`):** GitHub Sponsors link plus honor-
+///   system unlock for 50+ themes and fonts.
+/// - **App Store / Play Store:** native monthly & yearly Supporter
+///   subscriptions with Restore Purchases and required store disclosures.
 class DonationModal extends SignalStatefulWidget {
+  /// Creates the [DonationModal].
   const DonationModal({super.key});
 
   @override
@@ -37,9 +45,9 @@ class _DonationModalState extends State<DonationModal> {
     // activates Supporter status so the updated menu/settings sheet behind it
     // is immediately visible.
     _supporterEffect = effect(() {
-      final bool isSupporter = donationService.sIsSupporter.value;
-      final bool isVerified = donationService.sIsEntitlementVerified.value;
-      if (!_wasSupporterOnOpen && isSupporter && isVerified && !_didAutoClose) {
+      if (!_wasSupporterOnOpen &&
+          donationService.hasVerifiedSupporter &&
+          !_didAutoClose) {
         _didAutoClose = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && Navigator.canPop(context)) {

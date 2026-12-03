@@ -12,7 +12,8 @@ import 'package:signals/signals_flutter.dart';
 import 'package:toastification/toastification.dart';
 
 /// Manages optional paid Supporter subscriptions (`support_monthly` and
-/// `support_yearly`) across Google Play Billing (Android) and StoreKit (iOS).
+/// `support_yearly`) across Google Play Billing (Android) and StoreKit (iOS),
+/// plus the local honor-system perk unlock for standalone GitHub APK builds.
 ///
 /// Entitlement verification is strictly silent at startup:
 /// - **Android:** queries Google Play Billing via `restorePurchases()` (backed
@@ -21,9 +22,8 @@ import 'package:toastification/toastification.dart';
 ///   [MethodChannel] (works offline; never triggers an Apple ID password
 ///   prompt).
 class DonationService {
-  factory DonationService() {
-    return _instance;
-  }
+  /// Returns the singleton [DonationService] instance.
+  factory DonationService() => _instance;
   DonationService._internal();
   static final DonationService _instance = DonationService._internal();
 
@@ -36,6 +36,9 @@ class DonationService {
 
   /// Subscription product IDs configured in App Store Connect and Play Console.
   static const String idMonthly = 'support_monthly';
+
+  /// Annual subscription product ID configured in App Store Connect and Play
+  /// Console.
   static const String idYearly = 'support_yearly';
 
   static const Set<String> _kIds = <String>{idMonthly, idYearly};
@@ -64,7 +67,7 @@ class DonationService {
     options: const SignalOptions<List<ProductDetails>>(name: 'sProducts'),
   );
 
-  /// Whether the user currently holds an active Supporter subscription.
+  /// Whether the user currently holds an active Supporter status.
   final Signal<bool> sIsSupporter = Signal<bool>(
     false,
     options: const SignalOptions<bool>(name: 'sIsSupporter'),
@@ -80,9 +83,16 @@ class DonationService {
     options: const SignalOptions<bool>(name: 'sIsEntitlementVerified'),
   );
 
+  /// Reactive convenience getter returning `true` only once this session has
+  /// verified an active Supporter entitlement.
+  bool get hasVerifiedSupporter =>
+      sIsEntitlementVerified.value && sIsSupporter.value;
+
   /// Starts the purchase listener, queries store products, and silently
   /// verifies whether the current device holds an active subscription.
   Future<void> initialize() async {
+    // Seed immediately from local Hive so UI renders without flicker while
+    // native store verification completes in the background.
     sIsSupporter.value = settingsService.isSupporter;
 
     if (kIsWeb || kIsGithubRelease) {
@@ -95,8 +105,7 @@ class DonationService {
       return;
     }
 
-    final Stream<List<PurchaseDetails>> purchaseUpdated = _iap.purchaseStream;
-    _subscription = purchaseUpdated.listen(
+    _subscription = _iap.purchaseStream.listen(
       _onPurchaseUpdate,
       onDone: () async {
         await _subscription?.cancel();
@@ -109,8 +118,15 @@ class DonationService {
         );
       },
     );
-    await _checkAvailability();
 
+    // Check store availability and preload subscription pricing.
+    sIsAvailable.value = await _iap.isAvailable();
+    _logger.i('DonationService: IAP Available: ${sIsAvailable.value}');
+    if (sIsAvailable.value) {
+      await fetchProducts();
+    }
+
+    // Perform silent startup entitlement verification.
     if (Platform.isIOS) {
       await _verifyIOSEntitlement();
     } else if (sIsAvailable.value) {
@@ -172,24 +188,11 @@ class DonationService {
     sIsEntitlementVerified.value = true;
   }
 
-  Future<void> _checkAvailability() async {
-    if (kIsWeb || kIsGithubRelease) {
-      sIsAvailable.value = false;
-      return;
-    }
-    sIsAvailable.value = await _iap.isAvailable();
-    _logger.i('DonationService: IAP Available: ${sIsAvailable.value}');
-
-    if (sIsAvailable.value) {
-      await fetchProducts();
-    }
-  }
-
-  /// Explicitly restores past purchases (user-initiated from DonationModal;
+  /// Explicitly restores past purchases (user-initiated from `DonationModal`;
   /// required by Apple App Store Guidelines) and shows a clear outcome toast:
   /// - **Success** if an active Supporter subscription is found and restored.
   /// - **Warning** if no active subscription is found for the signed-in store
-  ///   account.
+  ///   account or if the store is currently unreachable.
   Future<void> restorePurchases() async {
     if (sIsLoading.value) return;
 
@@ -212,17 +215,19 @@ class DonationService {
         return;
       }
 
-      checkingToast = ToastService.showSyncProgress(
+      checkingToast = ToastService.showProgress(
         title: 'Restoring Purchases',
         subtitle: 'Checking store for past purchases...',
       );
 
       final bool found;
       if (!kIsWeb && Platform.isIOS) {
+        // Trigger StoreKit sync, then check authoritative StoreKit 2 state.
         await _iap.restorePurchases();
         final bool? iosActive = await _verifyIOSEntitlement();
         found = (iosActive ?? false) || _restoredViaStream;
       } else {
+        // Play Billing emits the complete active purchase list on the stream.
         final Completer<bool> completer = Completer<bool>();
         _restoreCompleter = completer;
         await _iap.restorePurchases();
@@ -281,10 +286,10 @@ class DonationService {
       }
 
       final List<ProductDetails> sortedProducts =
-          response.productDetails.toList()
-            ..sort((ProductDetails a, ProductDetails b) {
-              return a.rawPrice.compareTo(b.rawPrice);
-            });
+          response.productDetails.toList()..sort(
+            (ProductDetails a, ProductDetails b) =>
+                a.rawPrice.compareTo(b.rawPrice),
+          );
 
       sProducts.value = sortedProducts;
       _logger.i('DonationService: Fetched ${sProducts.value.length} products');
@@ -300,7 +305,7 @@ class DonationService {
   }
 
   /// Unlocks Supporter themes and fonts locally on the honor system for
-  /// standalone GitHub Releases APK builds (no store billing or cloud sync).
+  /// standalone GitHub Releases APK builds (no store billing or Cloud Sync).
   Future<void> unlockGithubSponsorPerks() async {
     if (!kIsGithubRelease) return;
     await _applyVerifiedSupporterStatus(
@@ -309,7 +314,7 @@ class DonationService {
     );
   }
 
-  /// Initiates a native store purchase flow for the selected subscription.
+  /// Initiates a native store purchase flow for the selected [product].
   Future<void> buyProduct(ProductDetails product) async {
     if (kIsWeb) {
       ToastService.showWarning(
@@ -376,6 +381,8 @@ class DonationService {
       _restoredViaStream = true;
     }
 
+    // Avoid duplicating toasts during explicit Restore Purchases (which shows
+    // its own "Purchases Restored" toast upon completion).
     final bool showToast = !_isRestoringExplicitly && hasValidSubscription;
     if (isIOS) {
       if (hasValidSubscription) {
@@ -397,9 +404,11 @@ class DonationService {
     }
   }
 
+  /// Cancels the active store purchase stream subscription.
   Future<void> dispose() async {
     await _subscription?.cancel();
   }
 }
 
+/// Global singleton instance of [DonationService].
 final DonationService donationService = DonationService();

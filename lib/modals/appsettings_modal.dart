@@ -11,7 +11,10 @@ import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Modal sheet for configuring app preferences (wakelock, dark mode, weight
+/// units, auto-start rest timer, themes, and fonts).
 class AppSettingsModal extends SignalWidget {
+  /// Creates the [AppSettingsModal].
   const AppSettingsModal({super.key});
 
   @override

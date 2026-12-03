@@ -14,6 +14,7 @@ import 'package:gymply/screens/exercisescreen/exercise_screen.dart';
 import 'package:gymply/screens/feedscreen/feed_screen.dart';
 import 'package:gymply/screens/statisticsscreen/statistics_screen.dart';
 import 'package:gymply/screens/workout_screen.dart';
+import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/navigation_service.dart';
 import 'package:gymply/services/settings_service.dart';
@@ -28,7 +29,13 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Primary app shell hosting the workout timers, tabbed content screens
+/// (Feed, Statistics, Workout, Exercises), and bottom action bar.
+///
+/// Automatically switches between a portrait phone layout and a split-pane
+/// wide-landscape tablet/desktop layout at 600dp width.
 class HomeScreen extends SignalStatefulWidget {
+  /// Creates the main [HomeScreen].
   const HomeScreen({super.key});
 
   @override
@@ -50,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _tabController = TabController(
       length: initialLength,
       vsync: this,
-      initialIndex: _getClampedIndex(sCurrentTab.value, initialLength),
+      initialIndex: sCurrentTab.value.clamp(0, initialLength - 1),
     );
 
     // Sync TabController with sCurrentTab Signal.
@@ -62,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     // Listen to sCurrentTab changes (Manual navigation via code).
     _tabSubscription = sCurrentTab.subscribe((int index) {
-      final int target = _getClampedIndex(index, _tabController.length);
+      final int target = index.clamp(0, _tabController.length - 1);
       if (_tabController.index != target) {
         _tabController.animateTo(
           target,
@@ -101,8 +108,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       const Duration(days: 6, hours: 23, minutes: 59, seconds: 59),
     );
 
-    final String prevWeekKey =
-        '${prevWeekMonday.year}_W${_getWeekOfYear(prevWeekMonday)}';
+    // ISO week key for the previous week (e.g. "2026_W48").
+    final int prevDayOfYear = int.parse(DateFormat('D').format(prevWeekMonday));
+    final int prevWeekNumber =
+        ((prevDayOfYear - prevWeekMonday.weekday + 10) / 7).floor();
+    final String prevWeekKey = '${prevWeekMonday.year}_W$prevWeekNumber';
 
     if (sLastShownWeeklySummaryKey.value == prevWeekKey) {
       return;
@@ -134,17 +144,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  int _getWeekOfYear(DateTime date) {
-    final int dayOfYear = int.parse(DateFormat('D').format(date));
-    return ((dayOfYear - date.weekday + 10) / 7).floor();
-  }
-
-  int _getClampedIndex(int index, int length) {
-    if (index >= length) return length - 1;
-    if (index < 0) return 0;
-    return index;
-  }
-
   void _recreateTabController(int newLength) {
     final int oldIndex = _tabController.index;
     _tabController.dispose();
@@ -152,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _tabController = TabController(
         length: newLength,
         vsync: this,
-        initialIndex: _getClampedIndex(oldIndex, newLength),
+        initialIndex: oldIndex.clamp(0, newLength - 1),
       );
       // Re-attach listener to the new controller.
       _tabController.addListener(() {
@@ -200,7 +199,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  BottomAppBar _buildBottomAppBar(BuildContext context, ThemeData theme) {
+  BottomAppBar _buildBottomAppBar(
+    BuildContext context,
+    ThemeData theme, {
+    required bool isSyncSpinnerVisible,
+  }) {
     return BottomAppBar(
       child: Row(
         children: <Widget>[
@@ -245,7 +248,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 );
               }
             },
-            child: const Icon(IconUtils.stop),
+            // Swap the stop icon for a subtle 1-second circular spinner during
+            // background Cloud Sync transfers without blocking tap interaction.
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: isSyncSpinnerVisible
+                  ? SizedBox(
+                      key: const ValueKey<String>('syncSpinner'),
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: theme.colorScheme.onPrimaryContainer,
+                        backgroundColor: Colors.transparent,
+                      ),
+                    )
+                  : const Icon(
+                      IconUtils.stop,
+                      key: ValueKey<String>('stopIcon'),
+                    ),
+            ),
           ),
           const SizedBox(width: 16),
           FloatingActionButton(
@@ -295,6 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     BuildContext context,
     ThemeData theme, {
     required bool showFeed,
+    required bool isSyncSpinnerVisible,
   }) {
     return Scaffold(
       appBar: AppBar(
@@ -309,7 +332,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
       ),
       body: _buildTabBarView(showFeed: showFeed),
-      bottomNavigationBar: _buildBottomAppBar(context, theme),
+      bottomNavigationBar: _buildBottomAppBar(
+        context,
+        theme,
+        isSyncSpinnerVisible: isSyncSpinnerVisible,
+      ),
     );
   }
 
@@ -317,6 +344,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     BuildContext context,
     ThemeData theme, {
     required bool showFeed,
+    required bool isSyncSpinnerVisible,
     required double maxWidth,
   }) {
     final double sidebarWidth = (maxWidth / 3).clamp(
@@ -381,7 +409,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 ),
                 body: _buildTabBarView(showFeed: showFeed),
-                bottomNavigationBar: _buildBottomAppBar(context, theme),
+                bottomNavigationBar: _buildBottomAppBar(
+                  context,
+                  theme,
+                  isSyncSpinnerVisible: isSyncSpinnerVisible,
+                ),
               ),
             ),
           ],
@@ -393,7 +425,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    // Read signals directly in build() (not inside LayoutBuilder's deferred
+    // builder) so SignalStatefulWidget reliably tracks reactive updates.
     final bool showFeed = cShowFeed.value;
+    final bool isSyncSpinnerVisible = cloudSyncService.sShowSyncSpinner.value;
 
     return PopScope(
       canPop: kIsWeb || !Platform.isAndroid,
@@ -419,10 +454,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               context,
               theme,
               showFeed: showFeed,
+              isSyncSpinnerVisible: isSyncSpinnerVisible,
               maxWidth: constraints.maxWidth,
             );
           }
-          return _buildPhoneScaffold(context, theme, showFeed: showFeed);
+          return _buildPhoneScaffold(
+            context,
+            theme,
+            showFeed: showFeed,
+            isSyncSpinnerVisible: isSyncSpinnerVisible,
+          );
         },
       ),
     );

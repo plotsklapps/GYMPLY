@@ -9,7 +9,10 @@ import 'package:gymply/widgets/cloudsync_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// First-run onboarding flow introducing GYMPLY's privacy-first design,
+/// workout tracking, timers, and optional Cloud Sync setup.
 class OnboardingScreen extends StatefulWidget {
+  /// Creates the [OnboardingScreen].
   const OnboardingScreen({super.key});
 
   @override
@@ -49,18 +52,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _onConnectCloudSyncPressed() async {
-    final bool hasVerifiedSupporter =
-        donationService.sIsSupporter.value &&
-        donationService.sIsEntitlementVerified.value;
-    if (!hasVerifiedSupporter) {
+    if (!donationService.hasVerifiedSupporter) {
       await ModalService.showModal(
         context: context,
         child: const DonationModal(),
       );
-      final bool verifiedAfterModal =
-          donationService.sIsSupporter.value &&
-          donationService.sIsEntitlementVerified.value;
-      if (!mounted || !verifiedAfterModal) return;
+      if (!mounted || !donationService.hasVerifiedSupporter) return;
     }
 
     await cloudSyncService.enableAndConnect();

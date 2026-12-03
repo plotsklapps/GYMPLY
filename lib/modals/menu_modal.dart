@@ -22,7 +22,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Main settings menu sheet providing navigation to Nostr Profile, Body
+/// Metrics, App Settings, Cloud Sync, manual Backup/Restore, Support/Sponsor
+/// options, and About information.
 class MenuModal extends SignalWidget {
+  /// Creates the [MenuModal].
   const MenuModal({super.key});
 
   @override
