@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/modals/reportcontent_modal.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
@@ -127,11 +128,18 @@ class _CommentModalState extends State<CommentModal> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
                   backgroundImage:
                       isValidHttpUrl(widget.authorMetadata?.picture)
                       ? NetworkImage(widget.authorMetadata!.picture!)
-                      : const AssetImage('assets/icons/gymplyIcon.png')
-                            as ImageProvider,
+                      : null,
+                  child: isValidHttpUrl(widget.authorMetadata?.picture)
+                      ? null
+                      : SvgPicture.asset(
+                          'assets/icons/gymplyIcon.svg',
+                          width: 40,
+                          height: 40,
+                        ),
                 ),
                 title: Text(
                   widget.authorMetadata?.name ?? 'Workout Poster',
@@ -206,10 +214,18 @@ class _CommentModalState extends State<CommentModal> {
                           ),
                         CircleAvatar(
                           radius: 14,
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHighest,
                           backgroundImage: isValidHttpUrl(meta?.picture)
                               ? NetworkImage(meta!.picture!)
-                              : const AssetImage('assets/icons/gymplyIcon.png')
-                                    as ImageProvider,
+                              : null,
+                          child: isValidHttpUrl(meta?.picture)
+                              ? null
+                              : SvgPicture.asset(
+                                  'assets/icons/gymplyIcon.svg',
+                                  width: 28,
+                                  height: 28,
+                                ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

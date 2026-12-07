@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/image_service.dart';
 import 'package:gymply/services/nostr_service.dart';
@@ -175,9 +176,10 @@ class _ShareToSocialsModalState extends State<ShareToSocialsModal> {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                Image.asset(
-                                  'assets/icons/gymplyIcon.png',
+                                SvgPicture.asset(
+                                  'assets/icons/gymplyIcon.svg',
                                   height: 64,
+                                  width: 64,
                                 ),
                                 Text(
                                   'GYMPLY.',

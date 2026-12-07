@@ -5,6 +5,13 @@ import 'package:toastification/toastification.dart';
 /// Displays consistent, context-free toast notifications across GYMPLY
 /// using the `toastification` package instead of Material `SnackBar`s.
 class ToastService {
+  /// Controls whether standard toasts are displayed.
+  ///
+  /// Always `true` in production; headless unit tests without a mounted
+  /// [ToastificationWrapper] can set this to `false`.
+  @visibleForTesting
+  static bool enabled = true;
+
   /// Shows a green success toast that auto-closes after 5 seconds.
   static void showSuccess({required String title, required String subtitle}) {
     _show(
@@ -96,6 +103,7 @@ class ToastService {
     required String subtitle,
     required Duration animationDuration,
   }) {
+    if (!enabled) return;
     toastification.show(
       type: type,
       style: ToastificationStyle.flatColored,

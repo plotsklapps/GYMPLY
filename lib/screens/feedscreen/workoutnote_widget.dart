@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/modals/comment_modal.dart';
 import 'package:gymply/modals/reportcontent_modal.dart';
 import 'package:gymply/modals/userdetail_modal.dart';
@@ -87,7 +88,14 @@ class WorkoutNote extends SignalWidget {
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 backgroundImage: isValidHttpUrl(avatar)
                     ? NetworkImage(avatar!)
-                    : const AssetImage('assets/icons/gymplyIcon.png'),
+                    : null,
+                child: isValidHttpUrl(avatar)
+                    ? null
+                    : SvgPicture.asset(
+                        'assets/icons/gymplyIcon.svg',
+                        width: 40,
+                        height: 40,
+                      ),
               ),
               title: Text(
                 name,
@@ -339,15 +347,20 @@ class WorkoutNote extends SignalWidget {
                                       ),
                                       child: CircleAvatar(
                                         radius: 11,
-                                        backgroundColor:
-                                            theme.colorScheme.secondary,
+                                        backgroundColor: theme
+                                            .colorScheme
+                                            .surfaceContainerHighest,
                                         backgroundImage:
                                             isValidHttpUrl(avatarUrl)
                                             ? NetworkImage(avatarUrl!)
-                                            : const AssetImage(
-                                                    'assets/icons/gymplyIcon.png',
-                                                  )
-                                                  as ImageProvider,
+                                            : null,
+                                        child: isValidHttpUrl(avatarUrl)
+                                            ? null
+                                            : SvgPicture.asset(
+                                                'assets/icons/gymplyIcon.svg',
+                                                width: 22,
+                                                height: 22,
+                                              ),
                                       ),
                                     ),
                                   );

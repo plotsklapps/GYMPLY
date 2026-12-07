@@ -28,7 +28,9 @@ class DonationService {
   static final DonationService _instance = DonationService._internal();
 
   final Logger _logger = Logger();
-  final InAppPurchase _iap = InAppPurchase.instance;
+  // Lazily resolve InAppPurchase.instance so Web, GitHub APK, and tests never
+  // eagerly open a Google Play Billing / StoreKit connection before needed.
+  InAppPurchase get _iap => InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
   Completer<bool>? _restoreCompleter;
   bool _isRestoringExplicitly = false;

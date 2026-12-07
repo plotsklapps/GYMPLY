@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/toast_service.dart';
@@ -73,10 +74,14 @@ class UserDetailModal extends SignalWidget {
                                       theme.colorScheme.surfaceContainerHighest,
                                   backgroundImage: isValidHttpUrl(avatar)
                                       ? NetworkImage(avatar!)
-                                      : const AssetImage(
-                                              'assets/icons/gymplyIcon.png',
-                                            )
-                                            as ImageProvider,
+                                      : null,
+                                  child: isValidHttpUrl(avatar)
+                                      ? null
+                                      : SvgPicture.asset(
+                                          'assets/icons/gymplyIcon.svg',
+                                          width: 48,
+                                          height: 48,
+                                        ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(

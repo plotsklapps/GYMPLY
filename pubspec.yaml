@@ -24,6 +24,7 @@ dependencies:
   flutter_foreground_task: ^11.0.0
   flutter_local_notifications: ^23.0.0-dev.2
   flutter_secure_storage: ^11.0.0
+  flutter_svg: ^2.5.1
   google_sign_in: ^7.2.0
   hive_ce: ^2.19.3
   hive_ce_flutter: ^2.3.4

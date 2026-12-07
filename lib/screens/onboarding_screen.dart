@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/permission_modal.dart';
 import 'package:gymply/services/cloudsync_service.dart';
@@ -85,8 +86,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: <Widget>[
                   // SLIDE 1: Welcome.
                   OnboardingSlide(
-                    iconWidget: Image.asset(
-                      'assets/icons/gymplyIcon.png',
+                    iconWidget: SvgPicture.asset(
+                      'assets/icons/gymplyIcon.svg',
                       height: 128,
                       width: 128,
                     ),
