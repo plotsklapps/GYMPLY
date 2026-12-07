@@ -180,6 +180,10 @@ class _ShareToSocialsModalState extends State<ShareToSocialsModal> {
                                   'assets/icons/gymplyIcon.svg',
                                   height: 64,
                                   width: 64,
+                                  colorFilter: ColorFilter.mode(
+                                    theme.colorScheme.secondary,
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
                                 Text(
                                   'GYMPLY.',

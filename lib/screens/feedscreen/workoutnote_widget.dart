@@ -95,6 +95,10 @@ class WorkoutNote extends SignalWidget {
                         'assets/icons/gymplyIcon.svg',
                         width: 40,
                         height: 40,
+                        colorFilter: ColorFilter.mode(
+                          theme.colorScheme.secondary,
+                          BlendMode.srcIn,
+                        ),
                       ),
               ),
               title: Text(
@@ -360,6 +364,10 @@ class WorkoutNote extends SignalWidget {
                                                 'assets/icons/gymplyIcon.svg',
                                                 width: 22,
                                                 height: 22,
+                                                colorFilter: ColorFilter.mode(
+                                                  theme.colorScheme.secondary,
+                                                  BlendMode.srcIn,
+                                                ),
                                               ),
                                       ),
                                     ),

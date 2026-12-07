@@ -90,6 +90,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       'assets/icons/gymplyIcon.svg',
                       height: 128,
                       width: 128,
+                      colorFilter: ColorFilter.mode(
+                        colorScheme.secondary,
+                        BlendMode.srcIn,
+                      ),
                     ),
                     title: 'GYMPLY.',
                     subtitle:

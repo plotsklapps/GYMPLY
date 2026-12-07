@@ -57,6 +57,10 @@ class ProfileHeader extends StatelessWidget {
                       'assets/icons/gymplyIcon.svg',
                       width: 80,
                       height: 80,
+                      colorFilter: ColorFilter.mode(
+                        theme.colorScheme.secondary,
+                        BlendMode.srcIn,
+                      ),
                     ),
             ),
           ),

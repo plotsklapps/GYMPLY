@@ -139,6 +139,10 @@ class _CommentModalState extends State<CommentModal> {
                           'assets/icons/gymplyIcon.svg',
                           width: 40,
                           height: 40,
+                          colorFilter: ColorFilter.mode(
+                            theme.colorScheme.secondary,
+                            BlendMode.srcIn,
+                          ),
                         ),
                 ),
                 title: Text(
@@ -225,6 +229,10 @@ class _CommentModalState extends State<CommentModal> {
                                   'assets/icons/gymplyIcon.svg',
                                   width: 28,
                                   height: 28,
+                                  colorFilter: ColorFilter.mode(
+                                    theme.colorScheme.secondary,
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
                         ),
                         const SizedBox(width: 12),

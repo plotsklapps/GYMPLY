@@ -81,6 +81,10 @@ class UserDetailModal extends SignalWidget {
                                           'assets/icons/gymplyIcon.svg',
                                           width: 48,
                                           height: 48,
+                                          colorFilter: ColorFilter.mode(
+                                            theme.colorScheme.secondary,
+                                            BlendMode.srcIn,
+                                          ),
                                         ),
                                 ),
                                 const SizedBox(width: 12),
