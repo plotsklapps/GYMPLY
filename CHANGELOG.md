@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.3+106] - 2026-12-07
+- **Subtle Background Sync Indicator:**
+  - Replaced brief flashing sync toasts during workouts with a smooth 1-second circular spinner inside the stop button (while keeping the button tappable).
+- **Theme-Aware Transparent SVG Logo:**
+  - Switched all in-app GYMPLY logos (share cards, onboarding, and fallback avatars) from PNG to a transparent SVG (`gymplyIcon.svg`) that dynamically adapts to your active theme's accent color in both Light and Dark Mode.
+- **Bug Fixes & Stability:**
+  - Fixed duplicate lifecycle/wakelock listeners that could accumulate after restoring manual or cloud backups.
+  - Fixed a duplicate error toast on failed local `.zip` backup creation and made store billing initialization lazy so Web PWA and GitHub APK builds never eagerly trigger store connections.
+- **Code Quality & Testing:**
+  - Cleaned up core services and modals with concise documentation comments and added an offline automated `flutter test` suite covering workout flows, Supporter perks, backups, and platform build modes.
+
 ## [0.1.2+105] - 2026-12-02
 - **Cloud Sync Improvements (Supporter Perk):**
   - **Full Data Sync:** All local data (workouts, routines, body metrics, themes, fonts, and settings) now syncs automatically across devices via Google Drive or iCloud Drive.
