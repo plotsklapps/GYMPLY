@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.4+107] - 2026-12-08
+- **3D Exercise Flip Card & Offline Muscle Anatomy:**
+  - Wrapped exercise illustrations in `ExerciseDetailModal` and `ExerciseScreen` in a reusable 3D-flippable card with a bottom-right flip button stacked cleanly over the image.
+  - Flipping reveals body part, equipment, exercise type, primary **Target** muscle, and **0–3 Synergist** muscles backed by 38 transparent `.webp` anatomical figures, Latin anatomical labels, and a 100% offline O(1) mapping covering all 4,074 bundled exercises.
+- **Supersets in `ExerciseScreen` & `WorkoutScreen`:**
+  - **Overlapping Card Deck (`ExerciseScreen`):** Standalone exercises display a subtle, translucent `1/8` peeking placeholder card (`+`) to optionally add a superset partner via `SearchModal` without leaving `ExerciseScreen`. Paired supersets (2 exercises) animate smoothly as an overlapping `3/4` active ↔ `1/4` peeking deck while Strength, Cardio, and Stretch controls switch live beneath the active card.
+  - **Linked Superset Cards (`WorkoutScreen`):** Paired exercises render inside one unified `Card` with Exercise 1 on top, Exercise 2 below, a link icon between the titles and overflow menu, consistent right-aligned menu/drag handles across all cards, whole-superset Move reordering, and a reusable confirmation modal when deleting a superset or logged exercise.
+- **Backwards Compatibility & Edge-Case Fixes:**
+  - Stored persistent superset links via backwards-compatible `@HiveField(12) supersetId` on `WorkoutExercise`.
+  - Remapped `supersetId` to fresh UUIDs when copying/merging workouts or starting routines, kept `IntervalTimer` completions tied to the right Cardio/Stretch partner across all platforms without hijacking active card focus, cleared selection on active workout deletion, and fixed a narrow-screen PR row overflow in `StrengthSetCard`.
+
 ## [0.1.3+106] - 2026-12-07
 - **Subtle Background Sync Indicator:**
   - Replaced brief flashing sync toasts during workouts with a smooth 1-second circular spinner inside the stop button (while keeping the button tappable).
