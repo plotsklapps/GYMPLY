@@ -11,12 +11,14 @@ class ExercisesListResults extends StatelessWidget {
     required this.exercises,
     required this.favorites,
     required this.searchFocusNode,
+    this.onExerciseSelected,
     super.key,
   });
 
   final List<ExercisePath> exercises;
   final List<int> favorites;
   final FocusNode searchFocusNode;
+  final void Function(ExercisePath exercise)? onExerciseSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -57,13 +59,19 @@ class ExercisesListResults extends StatelessWidget {
                           );
 
                           if (confirm) {
-                            workoutService.addExercise(exercise);
-                            // Pop both ExerciseDetailSheet and SearchModal
-                            if (context.mounted) {
-                              Navigator.pop(context);
+                            if (onExerciseSelected != null) {
+                              onExerciseSelected!(exercise);
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                              }
+                            } else {
+                              workoutService.addExercise(exercise);
+                              // Pop both ExerciseDetailSheet and SearchModal.
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                              }
+                              navigateToTab(AppTab.workout);
                             }
-
-                            navigateToTab(AppTab.workout);
                           }
                         },
                         title: Text(

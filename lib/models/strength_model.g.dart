@@ -26,13 +26,14 @@ class StrengthExerciseAdapter extends TypeAdapter<StrengthExercise> {
       weightInput: (fields[6] as num?)?.toDouble(),
       repsInput: (fields[7] as num?)?.toInt(),
       notes: fields[8] == null ? '' : fields[8] as String,
+      supersetId: fields[12] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, StrengthExercise obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -50,7 +51,9 @@ class StrengthExerciseAdapter extends TypeAdapter<StrengthExercise> {
       ..writeByte(7)
       ..write(obj.repsInput)
       ..writeByte(8)
-      ..write(obj.notes);
+      ..write(obj.notes)
+      ..writeByte(12)
+      ..write(obj.supersetId);
   }
 
   @override

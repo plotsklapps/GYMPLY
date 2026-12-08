@@ -83,8 +83,13 @@ class WorkoutService {
       // workout session (NOT a routine template).
       if (!workout.isRoutine &&
           (workout.exercises.isNotEmpty || workout.totalDuration > 0)) {
+        if (!_workoutBox.isOpen) return;
+
         // Store to Hive history.
         await _workoutBox.put(workout.dateKey, workout);
+
+        // Box may close during shutdown/restore while the write was in flight.
+        if (!_workoutBox.isOpen) return;
 
         // Update history Signal so Statistics reflects changes.
         sWorkoutHistory.value = _workoutBox.values.toList();
@@ -246,6 +251,7 @@ class WorkoutService {
           dateTime: DateTime.now(),
           totalDuration: 0,
         );
+        sSelectedExercise.value = null;
         // Reset total timer.
         TotalTimer().syncTotalTime(0);
       }
@@ -271,94 +277,190 @@ class WorkoutService {
     }
   }
 
-  // Add exercise to sActiveWorkout Signal.
-  void addExercise(ExercisePath path) {
-    // Fetch latest List<WorkoutExercise> from sActiveWorkout Signal.
-    final List<WorkoutExercise> currentExercises = List<WorkoutExercise>.from(
-      sActiveWorkout.value.exercises,
-    );
-
-    WorkoutExercise newExercise;
-
-    // Determine type to create correct Object.
+  /// Builds a typed [WorkoutExercise] from an asset [ExercisePath], applying
+  /// any global exercise note and optional [supersetId].
+  WorkoutExercise _buildExerciseFromPath(
+    ExercisePath path, {
+    String? supersetId,
+  }) {
     final bool isCardio = path.muscleSegment == 'Cardio';
     final bool isStretch = path.equipmentSegment == 'Stretch';
-
-    // Retrieve latest note from single source of truth.
     final int exerciseId = int.parse(path.id);
     final String initialNote = sExerciseNotes.value[exerciseId] ?? '';
 
     if (isCardio) {
-      newExercise = CardioExercise(
+      return CardioExercise(
         id: exerciseId,
         exerciseName: path.exerciseName,
         imagePath: path.fullPath,
         equipment: Equipment.values.byName(path.equipmentSegment.toLowerCase()),
         sets: <CardioSet>[],
         notes: initialNote,
+        supersetId: supersetId,
       );
-
-      // Log exercise addition.
-      _logger.i('WorkoutService: Adding exercise: ${path.exerciseName}');
-    } else if (isStretch) {
-      newExercise = StretchExercise(
+    }
+    if (isStretch) {
+      return StretchExercise(
         id: exerciseId,
         exerciseName: path.exerciseName,
         imagePath: path.fullPath,
         sets: <StretchSet>[],
         notes: initialNote,
+        supersetId: supersetId,
       );
-
-      // Log exercise addition.
-      _logger.i('WorkoutService: Adding exercise: ${path.exerciseName}');
-    } else {
-      newExercise = StrengthExercise(
-        id: exerciseId,
-        exerciseName: path.exerciseName,
-        imagePath: path.fullPath,
-        muscleGroup: MuscleGroup.values.byName(
-          path.muscleSegment.toLowerCase(),
-        ),
-        equipment: Equipment.values.byName(path.equipmentSegment.toLowerCase()),
-        sets: <StrengthSet>[],
-        notes: initialNote,
-      );
-
-      // Log exercise addition.
-      _logger.i('WorkoutService: Adding exercise: ${path.exerciseName}');
     }
+    return StrengthExercise(
+      id: exerciseId,
+      exerciseName: path.exerciseName,
+      imagePath: path.fullPath,
+      muscleGroup: MuscleGroup.values.byName(path.muscleSegment.toLowerCase()),
+      equipment: Equipment.values.byName(path.equipmentSegment.toLowerCase()),
+      sets: <StrengthSet>[],
+      notes: initialNote,
+      supersetId: supersetId,
+    );
+  }
 
-    // Add Object to currentExercises List.
+  /// Adds a new exercise to [sActiveWorkout].
+  void addExercise(ExercisePath path) {
+    final List<WorkoutExercise> currentExercises = List<WorkoutExercise>.from(
+      sActiveWorkout.value.exercises,
+    );
+    final WorkoutExercise newExercise = _buildExerciseFromPath(path);
+    _logger.i('WorkoutService: Adding exercise: ${path.exerciseName}');
+
     currentExercises.add(newExercise);
-
-    // Update sActiveWorkout Signal with new copy and snapshot current timer.
     sActiveWorkout.value = sActiveWorkout.value.copyWith(
       exercises: currentExercises,
       totalDuration: TotalTimer.sElapsedTotalTime.value,
     );
   }
 
-  // Delete exercise from the active workout.
+  /// Pairs [primary] with a newly added [partnerPath] as a persistent 2-card
+  /// superset in [sActiveWorkout].
+  ///
+  /// Keeps [primary] active as [sSelectedExercise] (left 3/4 card) and places
+  /// the partner immediately after it in the workout (right 1/4 peeking card).
+  void addSupersetExercise(WorkoutExercise primary, ExercisePath partnerPath) {
+    final List<WorkoutExercise> exercises = List<WorkoutExercise>.from(
+      sActiveWorkout.value.exercises,
+    );
+    int primaryIndex = exercises.indexOf(primary);
+    if (primaryIndex == -1) {
+      primaryIndex = exercises.indexWhere(
+        (WorkoutExercise ex) => ex.id == primary.id,
+      );
+    }
+    if (primaryIndex == -1) return;
+
+    // Guard against double-tap or pairing a 3rd exercise into an existing
+    // 2-exercise superset.
+    final String? existingSupersetId = exercises[primaryIndex].supersetId;
+    if (existingSupersetId != null && existingSupersetId.isNotEmpty) {
+      final int existingCount = exercises
+          .where((WorkoutExercise ex) => ex.supersetId == existingSupersetId)
+          .length;
+      if (existingCount >= 2) return;
+    }
+
+    final String supersetId = const Uuid().v4();
+    final WorkoutExercise linkedPrimary = exercises[primaryIndex].copyWith(
+      supersetId: supersetId,
+    );
+    final WorkoutExercise partner = _buildExerciseFromPath(
+      partnerPath,
+      supersetId: supersetId,
+    );
+
+    exercises[primaryIndex] = linkedPrimary;
+    exercises.insert(primaryIndex + 1, partner);
+
+    sActiveWorkout.value = sActiveWorkout.value.copyWith(
+      exercises: exercises,
+      totalDuration: TotalTimer.sElapsedTotalTime.value,
+    );
+    // Keep the original exercise active in front on the left.
+    sSelectedExercise.value = linkedPrimary;
+    _logger.i(
+      'WorkoutService: Linked superset (${linkedPrimary.exerciseName} + '
+      '${partner.exerciseName})',
+    );
+  }
+
+  /// Deletes [exercise] from the active workout.
+  ///
+  /// If [exercise] was part of a superset, its remaining partner is cleanly
+  /// unlinked and selected if [exercise] was currently active.
   void deleteExercise(WorkoutExercise exercise) {
     final List<WorkoutExercise> currentExercises = List<WorkoutExercise>.from(
       sActiveWorkout.value.exercises,
     );
-
-    if (currentExercises.remove(exercise)) {
-      // Update sActiveWorkout Signal with new list.
-      sActiveWorkout.value = sActiveWorkout.value.copyWith(
-        exercises: currentExercises,
-        totalDuration: TotalTimer.sElapsedTotalTime.value,
+    int removeIndex = currentExercises.indexOf(exercise);
+    if (removeIndex == -1) {
+      removeIndex = currentExercises.indexWhere(
+        (WorkoutExercise ex) => ex.id == exercise.id,
       );
-
-      // If the deleted exercise was selected, clear selection.
-      if (sSelectedExercise.value == exercise) {
-        sSelectedExercise.value = null;
-      }
-
-      // Log success.
-      _logger.i('WorkoutService: Deleted exercise: ${exercise.exerciseName}');
     }
+    if (removeIndex == -1) return;
+
+    final WorkoutExercise removed = currentExercises.removeAt(removeIndex);
+    final String? oldSupersetId = removed.supersetId;
+    WorkoutExercise? survivingPartner;
+
+    // Cleanly unlink the surviving partner if this exercise was in a superset.
+    if (oldSupersetId != null && oldSupersetId.isNotEmpty) {
+      for (int i = 0; i < currentExercises.length; i++) {
+        if (currentExercises[i].supersetId == oldSupersetId) {
+          currentExercises[i] = currentExercises[i].copyWith(
+            clearSupersetId: true,
+          );
+          survivingPartner = currentExercises[i];
+        }
+      }
+    }
+
+    sActiveWorkout.value = sActiveWorkout.value.copyWith(
+      exercises: currentExercises,
+      totalDuration: TotalTimer.sElapsedTotalTime.value,
+    );
+
+    if (sSelectedExercise.value == removed ||
+        sSelectedExercise.value?.id == removed.id) {
+      sSelectedExercise.value = survivingPartner;
+    }
+
+    _logger.i('WorkoutService: Deleted exercise: ${removed.exerciseName}');
+  }
+
+  /// Deletes every exercise belonging to [supersetId] (including all logged
+  /// sets) from the active workout.
+  void deleteSuperset(String supersetId) {
+    if (supersetId.isEmpty) return;
+
+    final List<WorkoutExercise> remaining = sActiveWorkout.value.exercises
+        .where((WorkoutExercise ex) => ex.supersetId != supersetId)
+        .toList();
+
+    sActiveWorkout.value = sActiveWorkout.value.copyWith(
+      exercises: remaining,
+      totalDuration: TotalTimer.sElapsedTotalTime.value,
+    );
+
+    if (sSelectedExercise.value?.supersetId == supersetId) {
+      sSelectedExercise.value = null;
+    }
+
+    _logger.i('WorkoutService: Deleted superset $supersetId');
+  }
+
+  /// Replaces the exercise ordering in [sActiveWorkout] with [reordered],
+  /// keeping paired superset exercises moving together as one unit.
+  void reorderExercises(List<WorkoutExercise> reordered) {
+    sActiveWorkout.value = sActiveWorkout.value.copyWith(
+      exercises: reordered,
+      totalDuration: TotalTimer.sElapsedTotalTime.value,
+    );
+    _logger.i('WorkoutService: Reordered ${reordered.length} exercises');
   }
 
   // Reorder exercise within active workout.
@@ -750,8 +852,19 @@ class WorkoutService {
         totalDuration: TotalTimer.sElapsedTotalTime.value,
       );
 
-      // Sync selection to new Object.
-      sSelectedExercise.value = newEx;
+      // Sync selection only when the updated exercise is the currently active
+      // one, so background timers finishing on a superset partner never hijack
+      // the user's active card.
+      final WorkoutExercise? selected = sSelectedExercise.value;
+      if (selected != null &&
+          (identical(selected, oldEx) ||
+              selected == oldEx ||
+              (selected.id == oldEx.id &&
+                  !exercises.any(
+                    (WorkoutExercise ex) => identical(ex, selected),
+                  )))) {
+        sSelectedExercise.value = newEx;
+      }
     } else {
       // Log warning.
       _logger.w('WorkoutService: Could not find exercise to replace');
@@ -766,27 +879,52 @@ class WorkoutService {
     required bool keepCurrentTime,
   }) {
     final List<WorkoutExercise> exercisesToAdd = <WorkoutExercise>[];
+    // Remap copied supersetIds to fresh UUIDs so merging a workout with itself
+    // or a routine never collides into a 4-exercise superset.
+    final Map<String, String> remappedSupersetIds = <String, String>{};
+    const Uuid uuid = Uuid();
 
     for (final WorkoutExercise ex in workoutToCopy.exercises) {
       final String latestNote = sExerciseNotes.value[ex.id] ?? ex.notes;
+      final String? oldSupersetId = ex.supersetId;
+      final String? freshSupersetId =
+          oldSupersetId != null && oldSupersetId.isNotEmpty
+          ? remappedSupersetIds.putIfAbsent(oldSupersetId, uuid.v4)
+          : null;
 
       if (keepValues) {
-        exercisesToAdd.add(ex.copyWith(notes: latestNote));
+        exercisesToAdd.add(
+          ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
+        );
       } else {
         if (ex is StrengthExercise) {
           exercisesToAdd.add(
-            ex.copyWith(sets: <StrengthSet>[], notes: latestNote),
+            ex.copyWith(
+              sets: <StrengthSet>[],
+              notes: latestNote,
+              supersetId: freshSupersetId,
+            ),
           );
         } else if (ex is CardioExercise) {
           exercisesToAdd.add(
-            ex.copyWith(sets: <CardioSet>[], notes: latestNote),
+            ex.copyWith(
+              sets: <CardioSet>[],
+              notes: latestNote,
+              supersetId: freshSupersetId,
+            ),
           );
         } else if (ex is StretchExercise) {
           exercisesToAdd.add(
-            ex.copyWith(sets: <StretchSet>[], notes: latestNote),
+            ex.copyWith(
+              sets: <StretchSet>[],
+              notes: latestNote,
+              supersetId: freshSupersetId,
+            ),
           );
         } else {
-          exercisesToAdd.add(ex.copyWith(notes: latestNote));
+          exercisesToAdd.add(
+            ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
+          );
         }
       }
     }

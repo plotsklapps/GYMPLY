@@ -9,6 +9,7 @@ import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/signals/favoriteexercises_signal.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/exerciseflip_card.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
@@ -21,10 +22,15 @@ class ExerciseDetailSheet extends SignalWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    // Determine which Chips to show.
+    // Determine which Chips and exercise type label to show.
     final bool isCardio = exercise.muscleSegment == 'Cardio';
     final bool isStretch = exercise.equipmentSegment == 'Stretch';
     final bool isStrength = !isCardio && !isStretch;
+    final String exerciseType = isCardio
+        ? 'Cardio'
+        : isStretch
+        ? 'Stretch'
+        : 'Strength';
 
     // Watch the favorite IDs list.
     final List<int> favoriteIds = sFavoriteExercises.value;
@@ -152,9 +158,12 @@ class ExerciseDetailSheet extends SignalWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(exercise.fullPath, fit: BoxFit.contain),
+                ExerciseFlipCard(
+                  exerciseId: exerciseId,
+                  imagePath: exercise.fullPath,
+                  bodyPart: exercise.muscleSegment.capitalizeFirst(),
+                  equipment: exercise.equipmentSegment.capitalizeFirst(),
+                  exerciseType: exerciseType,
                 ),
                 const SizedBox(height: 24),
                 Row(

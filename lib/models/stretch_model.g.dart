@@ -26,13 +26,14 @@ class StretchExerciseAdapter extends TypeAdapter<StretchExercise> {
       caloriesInput: (fields[6] as num?)?.toInt(),
       intensityInput: (fields[7] as num?)?.toInt(),
       notes: fields[8] == null ? '' : fields[8] as String,
+      supersetId: fields[12] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, StretchExercise obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -50,7 +51,9 @@ class StretchExerciseAdapter extends TypeAdapter<StretchExercise> {
       ..writeByte(7)
       ..write(obj.intensityInput)
       ..writeByte(8)
-      ..write(obj.notes);
+      ..write(obj.notes)
+      ..writeByte(12)
+      ..write(obj.supersetId);
   }
 
   @override

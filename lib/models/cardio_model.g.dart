@@ -29,13 +29,14 @@ class CardioExerciseAdapter extends TypeAdapter<CardioExercise> {
       intensityInput: (fields[9] as num?)?.toInt(),
       repsInput: (fields[10] as num?)?.toInt(),
       notes: fields[8] == null ? '' : fields[8] as String,
+      supersetId: fields[12] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, CardioExercise obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -59,7 +60,9 @@ class CardioExerciseAdapter extends TypeAdapter<CardioExercise> {
       ..writeByte(10)
       ..write(obj.repsInput)
       ..writeByte(11)
-      ..write(obj.caloriesInput);
+      ..write(obj.caloriesInput)
+      ..writeByte(12)
+      ..write(obj.supersetId);
   }
 
   @override

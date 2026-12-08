@@ -88,9 +88,13 @@ class IntervalTimer {
 
   void _recordCompletedSet() {
     WorkoutExercise? exercise;
-    if (!kIsWeb && Platform.isIOS && _activeExerciseId != null) {
+    // Match the exercise where the interval timer was actually started across
+    // all platforms, so switching to a superset partner while the timer runs
+    // still logs the completed set on the right Cardio/Stretch exercise.
+    if (_activeExerciseId != null) {
       for (final WorkoutExercise ex in sActiveWorkout.value.exercises) {
-        if (ex.id == _activeExerciseId) {
+        if (ex.id == _activeExerciseId &&
+            (ex is CardioExercise || ex is StretchExercise)) {
           exercise = ex;
           break;
         }

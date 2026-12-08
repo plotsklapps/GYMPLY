@@ -46,17 +46,6 @@ class StrengthExerciseScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                // Exercise Image.
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Image.asset(
-                    exercise.imagePath,
-                    height: 120,
-                    width: double.infinity,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-
                 // Weight Row.
                 WeightControls(
                   currentValue: currentWeight,

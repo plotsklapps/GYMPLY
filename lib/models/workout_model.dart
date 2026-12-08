@@ -238,6 +238,7 @@ abstract class WorkoutExercise {
     required this.exerciseName,
     required this.imagePath,
     this.notes = '',
+    this.supersetId,
   });
 
   @HiveField(0, defaultValue: 0)
@@ -249,8 +250,17 @@ abstract class WorkoutExercise {
   @HiveField(8, defaultValue: '')
   final String notes;
 
+  /// Shared identifier linking two exercises in a superset, or `null` when
+  /// this exercise is logged standalone.
+  @HiveField(12)
+  final String? supersetId;
+
   // Every exercise type must report its total number of sets.
   int get totalSets;
 
-  WorkoutExercise copyWith({String? notes});
+  WorkoutExercise copyWith({
+    String? notes,
+    String? supersetId,
+    bool clearSupersetId = false,
+  });
 }

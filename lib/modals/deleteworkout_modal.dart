@@ -1,8 +1,30 @@
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Reusable destructive confirmation bottom sheet.
+///
+/// Defaults to confirming workout deletion (`DELETE WORKOUT`), and can also be
+/// customized via [title], [message], and [confirmLabel] (e.g. removing a
+/// logged exercise from a superset).
 class DeleteWorkoutModal extends StatelessWidget {
-  const DeleteWorkoutModal({super.key});
+  /// Creates a [DeleteWorkoutModal].
+  const DeleteWorkoutModal({
+    this.title = 'DELETE WORKOUT',
+    this.message =
+        'Are you sure you want to delete this workout? '
+        'This action cannot be undone.',
+    this.confirmLabel = 'DELETE',
+    super.key,
+  });
+
+  /// Header title shown at the top of the modal sheet.
+  final String title;
+
+  /// Confirmation body text describing what will be deleted.
+  final String message;
+
+  /// Label displayed on the destructive primary action button.
+  final String confirmLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +39,7 @@ class DeleteWorkoutModal extends StatelessWidget {
             const SizedBox(width: 48),
             Expanded(
               child: Text(
-                'DELETE WORKOUT',
+                title,
                 style: theme.textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
@@ -38,9 +60,8 @@ class DeleteWorkoutModal extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 const SizedBox(height: 16),
-                const Text(
-                  'Are you sure you want to delete this workout? '
-                  'This action cannot be undone.',
+                Text(
+                  message,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
@@ -52,7 +73,7 @@ class DeleteWorkoutModal extends StatelessWidget {
                           // Pop and return true.
                           Navigator.pop(context, true);
                         },
-                        child: const Text('DELETE'),
+                        child: Text(confirmLabel),
                       ),
                     ),
                   ],

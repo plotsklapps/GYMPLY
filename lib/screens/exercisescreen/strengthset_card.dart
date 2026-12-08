@@ -99,19 +99,25 @@ class StrengthSetCard extends SignalWidget {
                   title: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      (() {
-                        final String weightUnit = sUseLbs.value ? 'lbs' : 'kg';
-                        return Text(
-                          '${totalSetWeight.toInt()} | $weight '
-                          '$weightUnit x $reps reps',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: isNewPR
-                                ? theme.colorScheme.onSecondary
-                                : null,
-                          ),
-                        );
-                      })(),
+                      Flexible(
+                        child: (() {
+                          final String weightUnit = sUseLbs.value
+                              ? 'lbs'
+                              : 'kg';
+                          return Text(
+                            '${totalSetWeight.toInt()} | $weight '
+                            '$weightUnit x $reps reps',
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: isNewPR
+                                  ? theme.colorScheme.onSecondary
+                                  : null,
+                            ),
+                          );
+                        })(),
+                      ),
                       if (isNewPR) ...<Widget>[
+                        const SizedBox(width: 8),
                         Text(
                           prLabel,
                           style: theme.textTheme.titleMedium?.copyWith(

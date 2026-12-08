@@ -118,6 +118,7 @@ class IconUtils {
   static const IconData ruler = Icons.straighten;
   static const IconData speed = Icons.speed;
   static const IconData edit = Icons.edit_outlined;
+  static const IconData flip = Icons.flip;
   static const IconData swap = Icons.swap_horiz;
   static const IconData stretch = Icons.self_improvement;
   static const IconData numbers = Icons.numbers;

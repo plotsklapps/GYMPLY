@@ -17,8 +17,19 @@ import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Bottom sheet modal for searching and filtering the 4,000+ exercise library.
+///
+/// When [onExerciseSelected] is omitted, confirming an exercise adds it to the
+/// active workout and navigates to the Workout tab. When provided (e.g. adding
+/// or swapping a superset exercise from `ExerciseScreen`), the callback handles
+/// the selection and stays on the current tab.
 class SearchModal extends SignalStatefulWidget {
-  const SearchModal({super.key});
+  /// Creates a [SearchModal] with an optional custom [onExerciseSelected]
+  /// handler.
+  const SearchModal({this.onExerciseSelected, super.key});
+
+  /// Optional custom handler invoked when the user confirms an exercise.
+  final void Function(ExercisePath exercise)? onExerciseSelected;
 
   @override
   State<SearchModal> createState() {
@@ -217,12 +228,14 @@ class _SearchModalState extends State<SearchModal> {
                   exercises: filteredExercises,
                   favorites: favorites,
                   searchFocusNode: searchFocusNode,
+                  onExerciseSelected: widget.onExerciseSelected,
                 )
               else
                 ExercisesListResults(
                   exercises: filteredExercises,
                   favorites: favorites,
                   searchFocusNode: searchFocusNode,
+                  onExerciseSelected: widget.onExerciseSelected,
                 ),
             ],
           ),

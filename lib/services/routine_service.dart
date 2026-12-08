@@ -111,11 +111,22 @@ class RoutineService {
 
   Future<void> startRoutineToday(Routine routine) async {
     try {
-      // Build fresh copy of exercises for active session
+      // Build fresh copy of exercises for active session, remapping any
+      // supersetId to fresh UUIDs so starting a routine never shares IDs across
+      // separate sessions.
       final List<WorkoutExercise> exercisesToStart = <WorkoutExercise>[];
+      final Map<String, String> remappedSupersetIds = <String, String>{};
+      const Uuid uuid = Uuid();
       for (final WorkoutExercise ex in routine.exercises) {
         final String latestNote = sExerciseNotes.value[ex.id] ?? ex.notes;
-        exercisesToStart.add(ex.copyWith(notes: latestNote));
+        final String? oldSupersetId = ex.supersetId;
+        final String? freshSupersetId =
+            oldSupersetId != null && oldSupersetId.isNotEmpty
+            ? remappedSupersetIds.putIfAbsent(oldSupersetId, uuid.v4)
+            : null;
+        exercisesToStart.add(
+          ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
+        );
       }
 
       sActiveWorkout.value = Workout(

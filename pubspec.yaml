@@ -84,6 +84,7 @@ flutter:
     - assets/icons/
     - assets/images/
     - assets/images/musclegroups/
+    - assets/images/muscles/
     - assets/images/equipment/
     - assets/images/exercises/
     - assets/sounds/

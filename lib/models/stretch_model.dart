@@ -15,6 +15,7 @@ class StretchExercise extends WorkoutExercise {
     this.caloriesInput,
     this.intensityInput,
     super.notes,
+    super.supersetId,
   });
 
   @HiveField(3)
@@ -38,6 +39,8 @@ class StretchExercise extends WorkoutExercise {
     int? caloriesInput,
     int? intensityInput,
     String? notes,
+    String? supersetId,
+    bool clearSupersetId = false,
   }) {
     return StretchExercise(
       id: id,
@@ -49,6 +52,7 @@ class StretchExercise extends WorkoutExercise {
       caloriesInput: caloriesInput ?? this.caloriesInput,
       intensityInput: intensityInput ?? this.intensityInput,
       notes: notes ?? this.notes,
+      supersetId: clearSupersetId ? null : (supersetId ?? this.supersetId),
     );
   }
 
