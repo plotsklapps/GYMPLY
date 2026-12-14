@@ -1,9 +1,11 @@
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_body_atlas/flutter_body_atlas.dart' as atlas;
+import 'package:gymply/modals/wrapped_modal.dart';
 import 'package:gymply/models/cardio_model.dart';
 import 'package:gymply/models/exercise_model.dart';
 import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/workout_model.dart';
+import 'package:gymply/models/wrapped_model.dart';
 import 'package:gymply/services/atlas_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
@@ -689,6 +691,26 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                   const SizedBox(height: 16),
                 ],
 
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final String monthOnly = DateFormat(
+                        'MMMM',
+                      ).format(widget.date).toUpperCase();
+                      final WrappedStats stats = WrappedStats.fromWorkouts(
+                        period: WrappedPeriod.monthly,
+                        periodTitle: '$monthOnly WRAPPED',
+                        periodSubtitle: monthTitle,
+                        workouts: monthWorkouts,
+                        weightUnit: weightUnit,
+                      );
+                      await WrappedModal.show(context, stats);
+                    },
+                    icon: const Icon(IconUtils.video),
+                    label: const Text('CREATE WRAPPED'),
+                  ),
+                ),
                 const SizedBox(height: 16),
               ],
             ),

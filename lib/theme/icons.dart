@@ -49,6 +49,8 @@ class IconUtils {
   static const IconData zap = Icons.bolt;
   static const IconData send = Icons.send;
   static const IconData share = Icons.share;
+  static const IconData replay = Icons.replay;
+  static const IconData video = Icons.movie_creation_outlined;
   static const IconData link = Icons.link;
   static const IconData star = Icons.star_border;
   static const IconData starSolid = Icons.star;

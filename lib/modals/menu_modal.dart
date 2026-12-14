@@ -12,6 +12,7 @@ import 'package:gymply/screens/profilescreen/profile_screen.dart';
 import 'package:gymply/services/backup_service.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/cloudsync_service.dart';
+import 'package:gymply/services/debugseed_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/pwa_service.dart';
@@ -329,6 +330,40 @@ class MenuModal extends SignalWidget {
                   ),
                   trailing: const Icon(IconUtils.chevronRight),
                 ),
+
+                // Debug-only 2026 mock data controls (stripped automatically
+                // from every --release build).
+                if (kDebugMode) ...<Widget>[
+                  const Divider(),
+                  ListTile(
+                    onTap: () async {
+                      await debugSeedService.seedMock2026Data();
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                    leading: Icon(
+                      IconUtils.video,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    title: const Text('Seed 2026 Mock Data (Debug)'),
+                    subtitle: const Text(
+                      'Loads 50 mock workouts + photos to test Wrapped',
+                    ),
+                  ),
+                  ListTile(
+                    onTap: () async {
+                      await debugSeedService.clearMock2026Data();
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                    leading: Icon(
+                      IconUtils.delete,
+                      color: theme.colorScheme.error,
+                    ),
+                    title: const Text('Clear 2026 Mock Data (Debug)'),
+                    subtitle: const Text(
+                      'Removes only mock workouts & temp photos',
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
