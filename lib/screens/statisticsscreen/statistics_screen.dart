@@ -19,8 +19,42 @@ import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+/// Converts [date] to a monotonic absolute quarter index (`year * 4 + q`,
+/// where `q` is `0..3` for Q1..Q4).
+int quarterIndexOf(DateTime date) => date.year * 4 + ((date.month - 1) ~/ 3);
+
+/// Computes the inclusive `[minQuarter, maxQuarter]` bounds for the quarterly
+/// workout heatmap on [StatisticsScreen]:
+///
+/// - **Past:** reaches back to the quarter of the very first recorded workout
+///   (no matter how many years ago), and no earlier; defaults to the current
+///   quarter when there is no prior history yet.
+/// - **Future:** stops at the immediately following upcoming quarter
+///   (`currentQuarter + 1`), allowing seamless swiping across year boundaries
+///   (e.g. from Dec 2026 into Q1 2027) without scrolling through empty future
+///   quarters.
+({int minQuarter, int maxQuarter}) computeStatisticsQuarterRange({
+  required DateTime now,
+  required Iterable<DateTime> workoutDates,
+}) {
+  final int currentQuarter = quarterIndexOf(now);
+  int minQuarter = currentQuarter;
+  int maxQuarter = currentQuarter + 1;
+
+  for (final DateTime date in workoutDates) {
+    final int quarter = quarterIndexOf(date);
+    if (quarter < minQuarter) minQuarter = quarter;
+    if (quarter > maxQuarter) maxQuarter = quarter;
+  }
+
+  return (minQuarter: minQuarter, maxQuarter: maxQuarter);
+}
+
 class StatisticsScreen extends SignalStatefulWidget {
-  const StatisticsScreen({super.key});
+  const StatisticsScreen({@visibleForTesting this.nowOverride, super.key});
+
+  /// Optional clock override for deterministic multi-year widget tests.
+  final DateTime? nowOverride;
 
   @override
   State<StatisticsScreen> createState() {
@@ -30,14 +64,43 @@ class StatisticsScreen extends SignalStatefulWidget {
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   late final PageController _pageController;
+  late int _visibleQuarter;
+  late int _lastMinQuarter;
 
-  final int _selectedYear = DateTime.now().year;
+  DateTime get _now => widget.nowOverride ?? DateTime.now();
+
+  Iterable<DateTime> _collectWorkoutDates(
+    List<Workout> history,
+    Workout activeWorkout,
+  ) {
+    final List<DateTime> dates = history
+        .map((Workout w) => w.dateTime)
+        .toList();
+    if (activeWorkout.exercises.isNotEmpty && !activeWorkout.isRoutine) {
+      dates.add(activeWorkout.dateTime);
+    }
+    return dates;
+  }
 
   @override
   void initState() {
     super.initState();
-    final int currentQuarter = (DateTime.now().month - 1) ~/ 3;
-    _pageController = PageController(initialPage: currentQuarter);
+    final DateTime now = _now;
+    final ({int minQuarter, int maxQuarter}) range =
+        computeStatisticsQuarterRange(
+          now: now,
+          workoutDates: _collectWorkoutDates(
+            sWorkoutHistory.value,
+            sActiveWorkout.value,
+          ),
+        );
+    _visibleQuarter = quarterIndexOf(now);
+    _lastMinQuarter = range.minQuarter;
+    final int initialPage = (_visibleQuarter - range.minQuarter).clamp(
+      0,
+      range.maxQuarter - range.minQuarter,
+    );
+    _pageController = PageController(initialPage: initialPage);
   }
 
   @override
@@ -114,6 +177,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final Map<atlas.MuscleInfo, Color> atlasColors = atlasService
         .getAtlasColors(workedMuscles, theme.colorScheme);
 
+    final ({int minQuarter, int maxQuarter}) quarterRange =
+        computeStatisticsQuarterRange(
+          now: _now,
+          workoutDates: _collectWorkoutDates(history, activeWorkout),
+        );
+    final int quarterCount =
+        quarterRange.maxQuarter - quarterRange.minQuarter + 1;
+
+    // Keep the currently visible quarter anchored if older history is restored
+    // or deleted (which shifts minQuarter).
+    if (quarterRange.minQuarter != _lastMinQuarter) {
+      _lastMinQuarter = quarterRange.minQuarter;
+      final int targetPage = (_visibleQuarter - quarterRange.minQuarter).clamp(
+        0,
+        quarterCount - 1,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          _pageController.jumpToPage(targetPage);
+        }
+      });
+    }
+
     return Scaffold(
       body: Column(
         children: <Widget>[
@@ -121,17 +207,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             height: 100,
             child: PageView.builder(
               controller: _pageController,
-              itemCount: 4,
-              itemBuilder: (BuildContext context, int quarterIndex) {
+              itemCount: quarterCount,
+              onPageChanged: (int pageIndex) {
+                _visibleQuarter = quarterRange.minQuarter + pageIndex;
+              },
+              itemBuilder: (BuildContext context, int pageIndex) {
+                final int absoluteQuarter = quarterRange.minQuarter + pageIndex;
+                final int year = absoluteQuarter ~/ 4;
+                final int quarterInYear = absoluteQuarter % 4;
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: List<Widget>.generate(3, (int monthInQuarter) {
-                      final int month = (quarterIndex * 3) + monthInQuarter + 1;
+                      final int month =
+                          (quarterInYear * 3) + monthInQuarter + 1;
                       return MonthStat(
-                        date: DateTime(_selectedYear, month),
+                        date: DateTime(year, month),
                         workoutDateKeys: workoutDateKeys,
+                        showYear: monthInQuarter == 0,
                       );
                     }),
                   ),
