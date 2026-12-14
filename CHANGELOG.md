@@ -10,7 +10,8 @@ All notable changes to this project will be documented in this file.
 - **Multi-Year Quarterly Heatmap Timeline (`StatisticsScreen`):**
   - Replaced the single-year 4-quarter heatmap with a continuous multi-year quarterly timeline spanning back to the quarter of your very first recorded workout (even 15+ years back) and stopping cleanly at the next upcoming quarter (e.g. Q1 `'27` in December 2026).
   - Added compact `'YY` year badges on the first month of each quarter without adding vertical height, and anchored the visible quarter when older workout history arrives via Cloud Sync or backup restore.
-- **Code Quality, DRY Cleanup & Testing:**
+- **Code Quality, Store Compliance & Testing:**
+  - Added `NSPhotoLibraryAddUsageDescription` to `ios/Runner/Info.plist` so saving shared Wrapped videos and workout cards to iOS Photos works cleanly without privacy-description crashes.
   - Consolidated `CREATE WRAPPED` launcher buttons, share-file calls, and session exercise cloning (`supersetId` UUID remapping across `WorkoutService` and `RoutineService`), cached decimal formatters across video frame renders, upgraded dependencies in `pubspec.lock`, and expanded automated tests (32/32 passing in both Store and GitHub APK modes).
 
 ## [0.1.4+107] - 2026-12-08
