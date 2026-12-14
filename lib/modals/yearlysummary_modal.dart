@@ -763,22 +763,13 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                   const SizedBox(height: 16),
                 ],
 
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      final WrappedStats stats = WrappedStats.fromWorkouts(
-                        period: WrappedPeriod.yearly,
-                        periodTitle: '${widget.year} WRAPPED',
-                        periodSubtitle: yearTitle,
-                        workouts: yearWorkouts,
-                        weightUnit: weightUnit,
-                      );
-                      await WrappedModal.show(context, stats);
-                    },
-                    icon: const Icon(IconUtils.video),
-                    label: const Text('CREATE WRAPPED'),
-                  ),
+                WrappedModal.launchButton(
+                  context: context,
+                  period: WrappedPeriod.yearly,
+                  periodTitle: '${widget.year} WRAPPED',
+                  periodSubtitle: yearTitle,
+                  workouts: yearWorkouts,
+                  weightUnit: weightUnit,
                 ),
                 const SizedBox(height: 16),
               ],

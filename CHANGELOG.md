@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.5+108] - 2026-12-14
+- **GYMPLY. Wrapped Shareable Video Reels (Weekly, Monthly & Yearly):**
+  - Added a **`CREATE WRAPPED`** button to `WeeklySummaryModal`, `MonthlySummaryModal`, and `YearlySummaryModal` that opens a full-screen `9:16` animated Wrapped preview styled with your active GYMPLY theme and font.
+  - **24-Second Storyboard (2s Intro + 4 Slides + 2s Outro):** Black GYMPLY SVG shimmer intro & outro, Consistency slide with a paced falling workout photo stack (up to 12 weekly/monthly or 18 evenly sampled yearly photos), Total Volume & Peak Session + Cardio/Stretch slide, Muscle Focus slide with shaded front/back `BodyAtlas` + Top 3 muscle bars & skipped/least-trained callout, and Favorites slide with Top 3 exercises, Top 3 favorite gear, and PR highlights.
+  - **Zero-Footprint Native Hardware MP4 Export (`720×1280 @ 30 fps`, ~2–3 MB):** Built custom on-device H.264 encoders using `AVAssetWriter` on iOS and `MediaCodec` + `MediaMuxer` on Android (+0 MB added to store bundles, 100% offline, silent for Instagram/X audio overlays) with live export progress, cancel support, and a `9:16` PNG fallback on Web PWA.
+- **Multi-Year Quarterly Heatmap Timeline (`StatisticsScreen`):**
+  - Replaced the single-year 4-quarter heatmap with a continuous multi-year quarterly timeline spanning back to the quarter of your very first recorded workout (even 15+ years back) and stopping cleanly at the next upcoming quarter (e.g. Q1 `'27` in December 2026).
+  - Added compact `'YY` year badges on the first month of each quarter without adding vertical height, and anchored the visible quarter when older workout history arrives via Cloud Sync or backup restore.
+- **Code Quality, DRY Cleanup & Testing:**
+  - Consolidated `CREATE WRAPPED` launcher buttons, share-file calls, and session exercise cloning (`supersetId` UUID remapping across `WorkoutService` and `RoutineService`), cached decimal formatters across video frame renders, upgraded dependencies in `pubspec.lock`, and expanded automated tests (32/32 passing in both Store and GitHub APK modes).
+
 ## [0.1.4+107] - 2026-12-08
 - **3D Exercise Flip Card & Offline Muscle Anatomy:**
   - Wrapped exercise illustrations in `ExerciseDetailModal` and `ExerciseScreen` in a reusable 3D-flippable card with a bottom-right flip button stacked cleanly over the image.

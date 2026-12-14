@@ -636,25 +636,15 @@ class _WeeklySummaryModalState extends State<WeeklySummaryModal> {
                   const SizedBox(height: 16),
                 ],
 
-                if (widget.workouts.isNotEmpty) ...<Widget>[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: () async {
-                        final WrappedStats stats = WrappedStats.fromWorkouts(
-                          period: WrappedPeriod.weekly,
-                          periodTitle: 'WEEKLY WRAPPED',
-                          periodSubtitle: rangeTitle,
-                          workouts: widget.workouts,
-                          weightUnit: weightUnit,
-                        );
-                        await WrappedModal.show(context, stats);
-                      },
-                      icon: const Icon(IconUtils.video),
-                      label: const Text('CREATE WRAPPED'),
-                    ),
+                if (widget.workouts.isNotEmpty)
+                  WrappedModal.launchButton(
+                    context: context,
+                    period: WrappedPeriod.weekly,
+                    periodTitle: 'WEEKLY WRAPPED',
+                    periodSubtitle: rangeTitle,
+                    workouts: widget.workouts,
+                    weightUnit: weightUnit,
                   ),
-                ],
                 const SizedBox(height: 16),
               ],
             ),

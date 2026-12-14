@@ -30,6 +30,10 @@ class WrappedReelView extends StatelessWidget {
   /// Logical canvas height (exported at 2x = 1280px).
   static const double logicalHeight = 640;
 
+  static final NumberFormat _decimalFmt = NumberFormat.decimalPattern();
+
+  static int _rankAlpha(int rank) => rank == 0 ? 255 : (rank == 1 ? 185 : 125);
+
   /// Aggregated statistics for the weekly, monthly, or yearly summary.
   final WrappedStats stats;
 
@@ -106,7 +110,7 @@ class WrappedReelView extends StatelessWidget {
     return (fadeIn * fadeOut).clamp(0.0, 1.0);
   }
 
-  /// Pure black 1.0s Intro / Outro splash featuring the theme-tinted GYMPLY
+  /// Pure black 2.0s Intro / Outro splash featuring the theme-tinted GYMPLY
   /// SVG logo with a sweeping diagonal shimmer.
   Widget _buildBrandSplash({
     required ThemeData theme,
@@ -371,9 +375,7 @@ class WrappedReelView extends StatelessWidget {
                     child: _buildStatCard(
                       theme: theme,
                       label: 'SETS',
-                      value: NumberFormat.decimalPattern().format(
-                        stats.totalSets,
-                      ),
+                      value: _decimalFmt.format(stats.totalSets),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -381,9 +383,7 @@ class WrappedReelView extends StatelessWidget {
                     child: _buildStatCard(
                       theme: theme,
                       label: 'REPS',
-                      value: NumberFormat.decimalPattern().format(
-                        stats.totalReps,
-                      ),
+                      value: _decimalFmt.format(stats.totalReps),
                     ),
                   ),
                 ],
@@ -510,9 +510,7 @@ class WrappedReelView extends StatelessWidget {
 
     final bool hasVolume = stats.totalVolume > 0;
     final int animatedVol = (stats.totalVolume * numT).round();
-    final String formattedVol = NumberFormat.decimalPattern().format(
-      animatedVol,
-    );
+    final String formattedVol = _decimalFmt.format(animatedVol);
     final bool hasCardio =
         stats.totalCardioTime > Duration.zero || stats.totalCardioKm > 0;
     final bool hasStretch = stats.totalStretchTime > Duration.zero;
@@ -547,9 +545,8 @@ class WrappedReelView extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Across ${NumberFormat.decimalPattern().format(stats.totalSets)} '
-              'sets and '
-              '${NumberFormat.decimalPattern().format(stats.totalReps)} reps.',
+              'Across ${_decimalFmt.format(stats.totalSets)} '
+              'sets and ${_decimalFmt.format(stats.totalReps)} reps.',
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -750,7 +747,7 @@ class WrappedReelView extends StatelessWidget {
             ...List<Widget>.generate(stats.top3Muscles.length, (int i) {
               final WrappedMuscleRank rank = stats.top3Muscles[i];
               // Distinct intensity shades for #1, #2, #3.
-              final int barAlpha = i == 0 ? 255 : (i == 1 ? 185 : 125);
+              final int barAlpha = _rankAlpha(i);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Row(
@@ -906,7 +903,7 @@ class WrappedReelView extends StatelessWidget {
                       (int i) {
                         final String label = stats.top3Equipment[i].name
                             .capitalizeFirst();
-                        final int alpha = i == 0 ? 255 : (i == 1 ? 185 : 130);
+                        final int alpha = _rankAlpha(i);
                         return Expanded(
                           child: Container(
                             margin: EdgeInsets.only(

@@ -691,25 +691,15 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                   const SizedBox(height: 16),
                 ],
 
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      final String monthOnly = DateFormat(
-                        'MMMM',
-                      ).format(widget.date).toUpperCase();
-                      final WrappedStats stats = WrappedStats.fromWorkouts(
-                        period: WrappedPeriod.monthly,
-                        periodTitle: '$monthOnly WRAPPED',
-                        periodSubtitle: monthTitle,
-                        workouts: monthWorkouts,
-                        weightUnit: weightUnit,
-                      );
-                      await WrappedModal.show(context, stats);
-                    },
-                    icon: const Icon(IconUtils.video),
-                    label: const Text('CREATE WRAPPED'),
-                  ),
+                WrappedModal.launchButton(
+                  context: context,
+                  period: WrappedPeriod.monthly,
+                  periodTitle:
+                      '${DateFormat('MMMM').format(widget.date).toUpperCase()} '
+                      'WRAPPED',
+                  periodSubtitle: monthTitle,
+                  workouts: monthWorkouts,
+                  weightUnit: weightUnit,
                 ),
                 const SizedBox(height: 16),
               ],

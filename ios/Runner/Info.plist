@@ -38,6 +38,8 @@
 		<string>GYMPLY requires camera access to let you take photos of your workouts, exercises, and equipment.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>GYMPLY requires photo library access to let you select images for your exercises and workouts.</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>GYMPLY requires permission to save your shared workout cards and Wrapped videos to your photo library.</string>
 		<key>NSSupportsLiveActivities</key>
 		<true/>
 		<key>UIApplicationSceneManifest</key>

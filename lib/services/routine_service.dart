@@ -6,8 +6,8 @@ import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/navigation_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/services/totaltimer_service.dart';
+import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/signals/activeworkout_signal.dart';
-import 'package:gymply/theme/flexscheme.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
@@ -114,20 +114,8 @@ class RoutineService {
       // Build fresh copy of exercises for active session, remapping any
       // supersetId to fresh UUIDs so starting a routine never shares IDs across
       // separate sessions.
-      final List<WorkoutExercise> exercisesToStart = <WorkoutExercise>[];
-      final Map<String, String> remappedSupersetIds = <String, String>{};
-      const Uuid uuid = Uuid();
-      for (final WorkoutExercise ex in routine.exercises) {
-        final String latestNote = sExerciseNotes.value[ex.id] ?? ex.notes;
-        final String? oldSupersetId = ex.supersetId;
-        final String? freshSupersetId =
-            oldSupersetId != null && oldSupersetId.isNotEmpty
-            ? remappedSupersetIds.putIfAbsent(oldSupersetId, uuid.v4)
-            : null;
-        exercisesToStart.add(
-          ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
-        );
-      }
+      final List<WorkoutExercise> exercisesToStart =
+          WorkoutService.cloneExercisesForSession(routine.exercises);
 
       sActiveWorkout.value = Workout(
         id: const Uuid().v4(),

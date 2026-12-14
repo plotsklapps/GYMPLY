@@ -871,6 +871,57 @@ class WorkoutService {
     }
   }
 
+  /// Clones [source] exercises for a new workout session, syncing each
+  /// exercise's latest global note and remapping every `supersetId` to a fresh
+  /// UUID so copied/merged supersets never collide with existing sessions.
+  static List<WorkoutExercise> cloneExercisesForSession(
+    List<WorkoutExercise> source, {
+    bool keepValues = true,
+  }) {
+    final List<WorkoutExercise> cloned = <WorkoutExercise>[];
+    final Map<String, String> remappedSupersetIds = <String, String>{};
+    const Uuid uuid = Uuid();
+
+    for (final WorkoutExercise ex in source) {
+      final String latestNote = sExerciseNotes.value[ex.id] ?? ex.notes;
+      final String? oldId = ex.supersetId;
+      final String? freshId = oldId != null && oldId.isNotEmpty
+          ? remappedSupersetIds.putIfAbsent(oldId, uuid.v4)
+          : null;
+
+      if (keepValues) {
+        cloned.add(ex.copyWith(notes: latestNote, supersetId: freshId));
+      } else if (ex is StrengthExercise) {
+        cloned.add(
+          ex.copyWith(
+            sets: <StrengthSet>[],
+            notes: latestNote,
+            supersetId: freshId,
+          ),
+        );
+      } else if (ex is CardioExercise) {
+        cloned.add(
+          ex.copyWith(
+            sets: <CardioSet>[],
+            notes: latestNote,
+            supersetId: freshId,
+          ),
+        );
+      } else if (ex is StretchExercise) {
+        cloned.add(
+          ex.copyWith(
+            sets: <StretchSet>[],
+            notes: latestNote,
+            supersetId: freshId,
+          ),
+        );
+      } else {
+        cloned.add(ex.copyWith(notes: latestNote, supersetId: freshId));
+      }
+    }
+    return cloned;
+  }
+
   // Copy a workout to today's active session.
   void copyWorkoutToToday(
     Workout workoutToCopy, {
@@ -878,56 +929,10 @@ class WorkoutService {
     required bool keepValues,
     required bool keepCurrentTime,
   }) {
-    final List<WorkoutExercise> exercisesToAdd = <WorkoutExercise>[];
-    // Remap copied supersetIds to fresh UUIDs so merging a workout with itself
-    // or a routine never collides into a 4-exercise superset.
-    final Map<String, String> remappedSupersetIds = <String, String>{};
-    const Uuid uuid = Uuid();
-
-    for (final WorkoutExercise ex in workoutToCopy.exercises) {
-      final String latestNote = sExerciseNotes.value[ex.id] ?? ex.notes;
-      final String? oldSupersetId = ex.supersetId;
-      final String? freshSupersetId =
-          oldSupersetId != null && oldSupersetId.isNotEmpty
-          ? remappedSupersetIds.putIfAbsent(oldSupersetId, uuid.v4)
-          : null;
-
-      if (keepValues) {
-        exercisesToAdd.add(
-          ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
-        );
-      } else {
-        if (ex is StrengthExercise) {
-          exercisesToAdd.add(
-            ex.copyWith(
-              sets: <StrengthSet>[],
-              notes: latestNote,
-              supersetId: freshSupersetId,
-            ),
-          );
-        } else if (ex is CardioExercise) {
-          exercisesToAdd.add(
-            ex.copyWith(
-              sets: <CardioSet>[],
-              notes: latestNote,
-              supersetId: freshSupersetId,
-            ),
-          );
-        } else if (ex is StretchExercise) {
-          exercisesToAdd.add(
-            ex.copyWith(
-              sets: <StretchSet>[],
-              notes: latestNote,
-              supersetId: freshSupersetId,
-            ),
-          );
-        } else {
-          exercisesToAdd.add(
-            ex.copyWith(notes: latestNote, supersetId: freshSupersetId),
-          );
-        }
-      }
-    }
+    final List<WorkoutExercise> exercisesToAdd = cloneExercisesForSession(
+      workoutToCopy.exercises,
+      keepValues: keepValues,
+    );
 
     final List<WorkoutExercise> newExercises = <WorkoutExercise>[];
     if (merge) {

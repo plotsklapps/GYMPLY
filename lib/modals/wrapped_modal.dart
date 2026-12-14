@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/models/wrapped_model.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/services/videoencoder_service.dart';
@@ -30,6 +31,35 @@ class WrappedModal extends StatefulWidget {
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (BuildContext context) => WrappedModal(stats: stats),
+      ),
+    );
+  }
+
+  /// Full-width `CREATE WRAPPED` button shared by Weekly, Monthly, and Yearly
+  /// summary modals so button styling and stats construction stay DRY.
+  static Widget launchButton({
+    required BuildContext context,
+    required WrappedPeriod period,
+    required String periodTitle,
+    required String periodSubtitle,
+    required List<Workout> workouts,
+    required String weightUnit,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: () async {
+          final WrappedStats stats = WrappedStats.fromWorkouts(
+            period: period,
+            periodTitle: periodTitle,
+            periodSubtitle: periodSubtitle,
+            workouts: workouts,
+            weightUnit: weightUnit,
+          );
+          await show(context, stats);
+        },
+        icon: const Icon(IconUtils.video),
+        label: const Text('CREATE WRAPPED'),
       ),
     );
   }
@@ -123,6 +153,15 @@ class _WrappedModalState extends State<WrappedModal>
       ..repeat();
   }
 
+  Future<void> _shareFile(XFile file) {
+    return SharePlus.instance.share(
+      ShareParams(
+        files: <XFile>[file],
+        text: '${widget.stats.periodTitle} • GYMPLY.',
+      ),
+    );
+  }
+
   Future<void> _shareWrapped() async {
     if (_isExporting) return;
 
@@ -135,12 +174,7 @@ class _WrappedModalState extends State<WrappedModal>
 
     // Reuse already-encoded MP4 if the user taps Share a second time.
     if (_cachedMp4Path != null && File(_cachedMp4Path!).existsSync()) {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: <XFile>[XFile(_cachedMp4Path!)],
-          text: '${widget.stats.periodTitle} • GYMPLY.',
-        ),
-      );
+      await _shareFile(XFile(_cachedMp4Path!));
       return;
     }
 
@@ -219,12 +253,7 @@ class _WrappedModalState extends State<WrappedModal>
         'WrappedModal: Exported MP4 (${File(finishedPath).lengthSync()} bytes)',
       );
 
-      await SharePlus.instance.share(
-        ShareParams(
-          files: <XFile>[XFile(finishedPath)],
-          text: '${widget.stats.periodTitle} • GYMPLY.',
-        ),
-      );
+      await _shareFile(XFile(finishedPath));
     } on Object catch (e, stackTrace) {
       _logger.e(
         'WrappedModal: Failed to export Wrapped MP4',
@@ -265,15 +294,11 @@ class _WrappedModalState extends State<WrappedModal>
       if (byteData == null) return;
 
       final Uint8List pngBytes = byteData.buffer.asUint8List();
-      final XFile file = XFile.fromData(
-        pngBytes,
-        mimeType: 'image/png',
-        name: 'gymply_wrapped.png',
-      );
-      await SharePlus.instance.share(
-        ShareParams(
-          files: <XFile>[file],
-          text: '${widget.stats.periodTitle} • GYMPLY.',
+      await _shareFile(
+        XFile.fromData(
+          pngBytes,
+          mimeType: 'image/png',
+          name: 'gymply_wrapped.png',
         ),
       );
     } on Object catch (e, stackTrace) {

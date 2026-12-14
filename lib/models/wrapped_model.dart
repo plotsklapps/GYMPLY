@@ -362,33 +362,25 @@ class WrappedStats {
   }) {
     if (workouts.isEmpty) return '';
 
-    if (period == WrappedPeriod.yearly) {
+    if (period == WrappedPeriod.yearly || period == WrappedPeriod.monthly) {
       final Map<int, int> counts = <int, int>{};
       for (final Workout w in workouts) {
-        counts[w.dateTime.month] = (counts[w.dateTime.month] ?? 0) + 1;
+        final int bucket = period == WrappedPeriod.yearly
+            ? w.dateTime.month
+            : ((w.dateTime.day - 1) ~/ 7) + 1;
+        counts[bucket] = (counts[bucket] ?? 0) + 1;
       }
       final MapEntry<int, int> top = counts.entries.reduce(
         (MapEntry<int, int> a, MapEntry<int, int> b) =>
             a.value >= b.value ? a : b,
       );
-      final String monthName = DateFormat(
-        'MMMM',
-      ).format(DateTime(workouts.first.dateTime.year, top.key));
       final String s = top.value == 1 ? 'session' : 'sessions';
-      return 'Your busiest month was $monthName (${top.value} $s).';
-    }
-
-    if (period == WrappedPeriod.monthly) {
-      final Map<int, int> weekCounts = <int, int>{};
-      for (final Workout w in workouts) {
-        final int weekOfMonth = ((w.dateTime.day - 1) ~/ 7) + 1;
-        weekCounts[weekOfMonth] = (weekCounts[weekOfMonth] ?? 0) + 1;
+      if (period == WrappedPeriod.yearly) {
+        final String monthName = DateFormat(
+          'MMMM',
+        ).format(DateTime(workouts.first.dateTime.year, top.key));
+        return 'Your busiest month was $monthName (${top.value} $s).';
       }
-      final MapEntry<int, int> top = weekCounts.entries.reduce(
-        (MapEntry<int, int> a, MapEntry<int, int> b) =>
-            a.value >= b.value ? a : b,
-      );
-      final String s = top.value == 1 ? 'session' : 'sessions';
       return 'Your busiest stretch was Week ${top.key} (${top.value} $s).';
     }
 
