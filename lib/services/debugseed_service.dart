@@ -8,9 +8,10 @@ import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/hive_service.dart';
+import 'package:gymply/services/image_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/signals/workouthistory_signal.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 
 /// Debug-only helper that populates 2026 with realistic mock workouts and
 /// local photo files so Weekly, Monthly, and Yearly Wrapped reels (including
@@ -36,20 +37,17 @@ class DebugSeedService {
     'assets/images/exercises/11601101-Cardio-Bodyweight-Burpee-Cardio.webp',
   ];
 
-  /// Copies a handful of bundled exercise assets to local files so `Image.file`
-  /// renders realistic workout photos inside the Wrapped falling photo stack.
+  /// Copies a handful of bundled exercise assets into `workout_images/` and
+  /// returns their relative filenames — matching how real user photos are
+  /// persisted by [ImageService.pickAndSaveImage].
   Future<List<String>> _materializeMockPhotos() async {
-    if (kIsWeb) return const <String>[];
+    final String? imageDir = await imageService.getImageDirectoryPath();
+    if (imageDir == null) return const <String>[];
 
-    final Directory docs = await getApplicationDocumentsDirectory();
-    final Directory photoDir = Directory('${docs.path}/debug_mock_photos');
-    if (!photoDir.existsSync()) {
-      photoDir.createSync(recursive: true);
-    }
-
-    final List<String> paths = <String>[];
+    final List<String> filenames = <String>[];
     for (int i = 0; i < _sampleAssetPaths.length; i++) {
-      final File target = File('${photoDir.path}/mock_$i.webp');
+      final String fileName = 'debug_mock_$i.webp';
+      final File target = File(p.join(imageDir, fileName));
       if (!target.existsSync()) {
         final ByteData data = await rootBundle.load(_sampleAssetPaths[i]);
         await target.writeAsBytes(
@@ -57,9 +55,9 @@ class DebugSeedService {
           flush: true,
         );
       }
-      paths.add(target.path);
+      filenames.add(fileName);
     }
-    return paths;
+    return filenames;
   }
 
   /// Seeds ~50 realistic 2026 workouts across Jan–Dec 2026 (peaking in October,
@@ -179,11 +177,13 @@ class DebugSeedService {
       await hiveService.workoutBox.deleteAll(keysToDelete);
     }
 
-    if (!kIsWeb) {
-      final Directory docs = await getApplicationDocumentsDirectory();
-      final Directory photoDir = Directory('${docs.path}/debug_mock_photos');
-      if (photoDir.existsSync()) {
-        photoDir.deleteSync(recursive: true);
+    final String? imageDir = await imageService.getImageDirectoryPath();
+    if (imageDir != null) {
+      for (int i = 0; i < _sampleAssetPaths.length; i++) {
+        final File target = File(p.join(imageDir, 'debug_mock_$i.webp'));
+        if (target.existsSync()) {
+          target.deleteSync();
+        }
       }
     }
 

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/models/wrapped_model.dart';
+import 'package:gymply/services/image_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/services/videoencoder_service.dart';
 import 'package:gymply/theme/icons.dart';
@@ -49,12 +50,16 @@ class WrappedModal extends StatefulWidget {
       width: double.infinity,
       child: FilledButton.icon(
         onPressed: () async {
+          final String? imageBaseDir = await imageService
+              .getImageDirectoryPath();
+          if (!context.mounted) return;
           final WrappedStats stats = WrappedStats.fromWorkouts(
             period: period,
             periodTitle: periodTitle,
             periodSubtitle: periodSubtitle,
             workouts: workouts,
             weightUnit: weightUnit,
+            imageBaseDir: imageBaseDir,
           );
           await show(context, stats);
         },

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_body_atlas/flutter_body_atlas.dart' as atlas;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/models/wrapped_model.dart';
@@ -474,22 +475,29 @@ class WrappedReelView extends StatelessWidget {
                       ],
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: Image.file(
-                      File(photos[i]),
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      errorBuilder:
-                          (
-                            BuildContext context,
-                            Object error,
-                            StackTrace? stackTrace,
-                          ) {
-                            return ColoredBox(
-                              color: theme.colorScheme.surfaceContainerHigh,
-                              child: Icon(IconUtils.image, color: accent),
-                            );
-                          },
-                    ),
+                    child: kIsWeb
+                        ? Image.network(
+                            photos[i],
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                          )
+                        : Image.file(
+                            File(photos[i]),
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            errorBuilder:
+                                (
+                                  BuildContext context,
+                                  Object error,
+                                  StackTrace? stackTrace,
+                                ) {
+                                  return ColoredBox(
+                                    color:
+                                        theme.colorScheme.surfaceContainerHigh,
+                                    child: Icon(IconUtils.image, color: accent),
+                                  );
+                                },
+                          ),
                   ),
                 ),
               ),

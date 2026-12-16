@@ -37,6 +37,14 @@ class ImageService {
     return path.join(dir.path, relativePath);
   }
 
+  /// Returns the absolute directory path where workout photos are stored on
+  /// mobile/desktop, or `null` on Web.
+  Future<String?> getImageDirectoryPath() async {
+    if (kIsWeb) return null;
+    final Directory dir = await _imageDirectory;
+    return dir.path;
+  }
+
   // Pick image and save, return only relative filename.
   Future<String?> pickAndSaveImage(ImageSource source) async {
     try {

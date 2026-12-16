@@ -161,6 +161,52 @@ void main() {
       expect(stats.durationSeconds, equals(24.0));
       expect(stats.busiestHighlight, contains('Your strongest day was'));
     });
+
+    test(
+      'resolves real relative workout photo filenames inside workout_images/ '
+      'and falls back to basename for stale absolute iOS sandbox paths',
+      () {
+        final Directory imageDir = Directory('${tempDir.path}/workout_images')
+          ..createSync(recursive: true);
+        final File realPhoto = File('${imageDir.path}/1765432100000.jpg')
+          ..writeAsBytesSync(<int>[0xFF, 0xD8, 0xFF, 0xD9]);
+        final File migratedPhoto = File('${imageDir.path}/1765432200000.jpg')
+          ..writeAsBytesSync(<int>[0xFF, 0xD8, 0xFF, 0xD9]);
+
+        const String staleIosPath =
+            '/var/mobile/Containers/Data/Application/OLD-UUID/Documents/'
+            'workout_images/1765432200000.jpg';
+        final List<Workout> workouts = <Workout>[
+          _makeWorkout(
+            id: 'real-1',
+            date: DateTime(2026, 12, 10),
+            muscle: MuscleGroup.chest,
+            exerciseName: 'Bench Press',
+            weight: 90,
+            reps: 8,
+            images: const <String>[
+              '1765432100000.jpg',
+              staleIosPath,
+              'missing_file.jpg',
+            ],
+          ),
+        ];
+
+        final WrappedStats stats = WrappedStats.fromWorkouts(
+          period: WrappedPeriod.yearly,
+          periodTitle: '2026 WRAPPED',
+          periodSubtitle: '2026 YEAR IN REVIEW',
+          workouts: workouts,
+          weightUnit: 'kg',
+          imageBaseDir: imageDir.path,
+        );
+
+        expect(
+          stats.photoPaths,
+          equals(<String>[realPhoto.path, migratedPhoto.path]),
+        );
+      },
+    );
   });
 
   group('WrappedReelView & Summary modal integration', () {

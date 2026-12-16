@@ -8,6 +8,7 @@ import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/workout_service.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 
 /// Timeframe represented by a GYMPLY Wrapped reel.
 enum WrappedPeriod {
@@ -93,6 +94,7 @@ class WrappedStats {
     required String periodSubtitle,
     required List<Workout> workouts,
     required String weightUnit,
+    String? imageBaseDir,
     bool Function(String path)? fileExistsOverride,
   }) {
     final List<Workout> chronological = List<Workout>.from(workouts)
@@ -262,9 +264,10 @@ class WrappedStats {
     final List<String> photoPaths = selectWrappedPhotos(
       period: period,
       workouts: chronological,
+      imageBaseDir: imageBaseDir,
       fileExists:
           fileExistsOverride ??
-          ((String path) => !kIsWeb && File(path).existsSync()),
+          ((String resolvedPath) => kIsWeb || File(resolvedPath).existsSync()),
     );
 
     // 24.0s total (1.0s intro + 22.0s across 4 readable slides + 1.0s outro).
@@ -312,23 +315,43 @@ class WrappedStats {
     required WrappedPeriod period,
     required List<Workout> workouts,
     required bool Function(String path) fileExists,
+    String? imageBaseDir,
   }) {
     final Map<String, List<String>> photosByWeek = <String, List<String>>{};
     final List<String> allExisting = <String>[];
+
+    String? resolvePhoto(String rawPath) {
+      if (rawPath.isEmpty) return null;
+      if (kIsWeb) return rawPath;
+      // Workout photos are stored as relative filenames inside workout_images/
+      // (see ImageService.pickAndSaveImage). Resolve relative paths first, and
+      // fall back to basename inside imageBaseDir if an old absolute iOS
+      // sandbox path is ever encountered.
+      final String candidate = (imageBaseDir != null && !p.isAbsolute(rawPath))
+          ? p.join(imageBaseDir, rawPath)
+          : rawPath;
+      if (fileExists(candidate)) return candidate;
+      if (imageBaseDir != null) {
+        final String fallback = p.join(imageBaseDir, p.basename(rawPath));
+        if (fallback != candidate && fileExists(fallback)) return fallback;
+      }
+      return null;
+    }
 
     for (final Workout w in workouts) {
       final int weekBucket =
           w.dateTime.difference(DateTime(w.dateTime.year)).inDays ~/ 7;
       final String weekKey = '${w.dateTime.year}_$weekBucket';
-      for (final String path in w.imagePaths) {
-        if (path.isEmpty || !fileExists(path)) continue;
-        allExisting.add(path);
+      for (final String rawPath in w.imagePaths) {
+        final String? resolved = resolvePhoto(rawPath);
+        if (resolved == null) continue;
+        allExisting.add(resolved);
         final List<String> weekList = photosByWeek.putIfAbsent(
           weekKey,
           () => <String>[],
         );
         if (weekList.length < 2) {
-          weekList.add(path);
+          weekList.add(resolved);
         }
       }
     }
