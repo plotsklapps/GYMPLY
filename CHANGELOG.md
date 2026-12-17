@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.6+109] - 2026-12-17
+- **Nostr Following & Prioritized Feed (NIP-02 `kind 3`):**
+  - **Lossless Follow / Unfollow:** Added safe fetch-and-merge NIP-02 contact list updates in `NostrService` that preserve all existing contacts, relay hints, petnames, non-`p` tags, and `content` (with automatic optimistic rollback if relay broadcasting fails). Blocking a user also silently unfollows them when signed in with `nsec`.
+  - **Follow Controls Everywhere:** Added **Follow User / Unfollow User** to the post overflow menu (`WorkoutNote`) and `UserDetailModal` (automatically hidden in read-only `npub` mode), plus a compact **`Following (X)`** entry in `ProfileScreen` opening `FollowingModal` with lazy `ListView.builder` rendering, on-demand metadata loading, search filtering, and one-tap unfollow.
+  - **Priority Feed Ordering:** Added dual feed subscriptions (followed users + own workouts alongside the global GYMPLY. feed) so freshly posted own workouts and recent posts from followed accounts always load at the top, followed by global community posts below.
+- **In-App Nostr Activity Banner & Sheet (Zero OS Popups):**
+  - **Silent Background Checks:** Automatically checks relays on app open/resume (only for signed-in Nostr users) with a first-run baseline so historical events never flood the user, and `knownFollowerPubkeys` tracking to prevent false "new follower" spam when existing followers update their `kind 3` list.
+  - **Minimalist Activity UX:** Displays a subtle unread dot badge on the Feed tab (`HomeScreen`), a compact dismissible Activity banner at the top of `FeedScreen`, and `ActivityModal` grouping likes per workout alongside new followers, comments on your GYMPLY. workouts, and replies to your comments even on other users' GYMPLY. workouts. Activity stays unread until you explicitly close `ActivityModal` or tap dismiss, allowing you to reply to multiple threads in one go.
+- **Threaded Comment Replies & Nostr Bug Fixes:**
+  - Grouped NIP-10 replies directly underneath their parent comment in `CommentModal` with clear `↳ Replying to @Name` labels, selected-comment highlighting, and automatic reply pre-selection when opened from `ActivityModal`.
+  - Fixed the inverted heart icon on liked comments in `CommentModal` and fixed `NostrService.sendLike()` to tag the target post/comment author pubkey per NIP-25.
+- **Consolidated Save, Cloud Sync & Feed Toasts:**
+  - Eliminated duplicate toasts when saving workouts and posting to the GYMPLY. feed: local users see 1 save toast (+1 when posting to Nostr), and Supporters with active Cloud Sync see 1 combined *"Workout saved & synced"* toast (+1 when posting to Nostr).
+- **Wrapped Reel Photo Fix, Code Quality & Testing:**
+  - Fixed real user workout photos not displaying in `WrappedReelView` and exported MP4 Wrapped videos by resolving relative filenames inside `<appDocumentsDir>/workout_images/` (with stale iOS sandbox basename fallback and Web `Image.network` support).
+  - Extracted reusable `NostrAvatar` widget and `NostrFeedHelper` domain class, deduplicated secure-storage set helpers in `NostrService`, and expanded the automated test suite to 41 passing tests (`dart analyze` clean).
+
 ## [0.1.5+108] - 2026-12-14
 - **GYMPLY. Wrapped Shareable Video Reels (Weekly, Monthly & Yearly):**
   - Added a **`CREATE WRAPPED`** button to `WeeklySummaryModal`, `MonthlySummaryModal`, and `YearlySummaryModal` that opens a full-screen `9:16` animated Wrapped preview styled with your active GYMPLY theme and font.
