@@ -128,24 +128,50 @@ abstract final class NostrFeedHelper {
     return null;
   }
 
+  /// Duration (7 days) during which followed users' workouts stay prioritized
+  /// at the top of the feed before blending into chronological order.
+  static const int kFollowedPriorityWindowSeconds = 7 * 24 * 60 * 60;
+
+  /// Duration (24 hours) during which the user's own freshly posted workout
+  /// shares the top priority tier with recent followed posts, ensuring a
+  /// just-posted workout always lands at #1 without burying the community
+  /// feed under weeks of older personal posts.
+  static const int kOwnPriorityWindowSeconds = 24 * 60 * 60;
+
   /// Sorts GYMPLY. feed events into two chronological tiers:
-  /// 1. Posts authored by [myPubkey] or any pubkey in [followedPubkeys]
-  ///    (newest first, so fresh own posts land at #1 and newer friend posts
-  ///    rise above older own posts).
-  /// 2. All remaining global community posts (newest first).
+  /// 1. Priority tier (newest first):
+  ///    - Posts from [followedPubkeys] created within the last 7 days.
+  ///    - Posts from [myPubkey] created within the last 24 hours.
+  /// 2. Community tier (newest first):
+  ///    - All other GYMPLY. posts (unfollowed users plus older personal and
+  ///      older followed posts) ordered strictly by `createdAt` descending.
   static List<Nip01Event> sortFeedEvents(
     Iterable<Nip01Event> events, {
     required Set<String> followedPubkeys,
     required String myPubkey,
+    int? nowSeconds,
   }) {
+    final int now =
+        nowSeconds ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final int followedCutoff = now - kFollowedPriorityWindowSeconds;
+    final int ownCutoff = now - kOwnPriorityWindowSeconds;
+
+    bool isPriority(Nip01Event e) {
+      if (followedPubkeys.contains(e.pubKey) && e.createdAt >= followedCutoff) {
+        return true;
+      }
+      if (myPubkey.isNotEmpty &&
+          e.pubKey == myPubkey &&
+          e.createdAt >= ownCutoff) {
+        return true;
+      }
+      return false;
+    }
+
     final List<Nip01Event> sorted = List<Nip01Event>.from(events)
       ..sort((Nip01Event a, Nip01Event b) {
-        final bool aPriority =
-            (myPubkey.isNotEmpty && a.pubKey == myPubkey) ||
-            followedPubkeys.contains(a.pubKey);
-        final bool bPriority =
-            (myPubkey.isNotEmpty && b.pubKey == myPubkey) ||
-            followedPubkeys.contains(b.pubKey);
+        final bool aPriority = isPriority(a);
+        final bool bPriority = isPriority(b);
         if (aPriority != bPriority) {
           return aPriority ? -1 : 1;
         }

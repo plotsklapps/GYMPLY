@@ -55,78 +55,86 @@ void main() {
   });
 
   group('NostrFeedHelper.sortFeedEvents', () {
+    const int day = 24 * 60 * 60;
+    const int now = 100 * day;
+
     test('puts freshly posted own workout at the very top', () {
       final Nip01Event strangerNew = _makeEvent(
         pubKey: stranger,
         kind: 6742,
-        createdAt: 300,
+        createdAt: now - 300,
       );
-      final Nip01Event friendOld = _makeEvent(
+      final Nip01Event friendRecent = _makeEvent(
         pubKey: friend1,
         kind: 6742,
-        createdAt: 200,
+        createdAt: now - 2 * day,
       );
       final Nip01Event meJustNow = _makeEvent(
         pubKey: me,
         kind: 6742,
-        createdAt: 250,
+        createdAt: now - 10,
       );
 
       final List<Nip01Event> sorted = NostrFeedHelper.sortFeedEvents(
-        <Nip01Event>[strangerNew, friendOld, meJustNow],
+        <Nip01Event>[strangerNew, friendRecent, meJustNow],
         followedPubkeys: <String>{friend1},
         myPubkey: me,
+        nowSeconds: now,
       );
 
       expect(
         sorted.map((Nip01Event e) => e.id).toList(),
-        <String>[meJustNow.id, friendOld.id, strangerNew.id],
+        <String>[meJustNow.id, friendRecent.id, strangerNew.id],
       );
     });
 
     test(
-      'ranks newer followed workouts above older own workout and all above '
-      'non-followed workouts',
+      'prioritizes followed posts from the last 7 days and blends older '
+      'own and older followed posts chronologically with the community',
       () {
-        final Nip01Event strangerNewest = _makeEvent(
+        final Nip01Event strangerToday = _makeEvent(
           pubKey: stranger,
           kind: 6742,
-          createdAt: 500,
+          createdAt: now - 3600,
         );
-        final Nip01Event meYesterday = _makeEvent(
-          pubKey: me,
-          kind: 6742,
-          createdAt: 100,
-        );
-        final Nip01Event friend1Today = _makeEvent(
+        final Nip01Event friendThreeDaysAgo = _makeEvent(
           pubKey: friend1,
           kind: 6742,
-          createdAt: 200,
+          createdAt: now - 3 * day,
         );
-        final Nip01Event friend2Older = _makeEvent(
+        final Nip01Event meFiveDaysAgo = _makeEvent(
+          pubKey: me,
+          kind: 6742,
+          createdAt: now - 5 * day,
+        );
+        final Nip01Event friendTenDaysAgo = _makeEvent(
           pubKey: friend2,
           kind: 6742,
-          createdAt: 50,
+          createdAt: now - 10 * day,
         );
 
         final List<Nip01Event> sorted = NostrFeedHelper.sortFeedEvents(
           <Nip01Event>[
-            strangerNewest,
-            meYesterday,
-            friend1Today,
-            friend2Older,
+            strangerToday,
+            meFiveDaysAgo,
+            friendThreeDaysAgo,
+            friendTenDaysAgo,
           ],
           followedPubkeys: <String>{friend1, friend2},
           myPubkey: me,
+          nowSeconds: now,
         );
 
+        // Only friend1 (<= 7d) is in the priority tier; strangerToday,
+        // meFiveDaysAgo (> 24h), and friendTenDaysAgo (> 7d) blend
+        // chronologically so older personal posts never bury community posts.
         expect(
           sorted.map((Nip01Event e) => e.id).toList(),
           <String>[
-            friend1Today.id,
-            meYesterday.id,
-            friend2Older.id,
-            strangerNewest.id,
+            friendThreeDaysAgo.id,
+            strangerToday.id,
+            meFiveDaysAgo.id,
+            friendTenDaysAgo.id,
           ],
         );
       },

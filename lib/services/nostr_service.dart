@@ -64,16 +64,14 @@ class NostrService {
   static const int _kMaxAuthorsPerFilter = 150;
   static const int _kMaxSeenActivityIds = 500;
 
-  // Static list of 8 reliable Nostr relays.
+  // Static list of 6 reliable public Nostr relays.
   final List<String> _defaultRelays = <String>[
     'wss://relay.primal.net',
     'wss://nos.lol',
     'wss://relay.damus.io',
-    'wss://relay.nostr.band',
-    'wss://relay.nostr.wine',
     'wss://nostr.mom',
-    'wss://relay.plebstr.com',
     'wss://nostr.bitcoiner.social',
+    'wss://relay.snort.social',
   ];
 
   // Static list of reliable Blossom servers for image hosting.
