@@ -4,7 +4,6 @@ import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/theme/icons.dart';
-import 'package:gymply/widgets/bicepslike_icon.dart';
 import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
@@ -377,12 +376,15 @@ class _CommentModalState extends State<CommentModal> {
                                         },
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(),
-                                        icon: BicepsLikeIcon(
-                                          isLiked:
-                                              reactions?.contains(myPubKey) ??
-                                              false,
-                                          size: 18,
-                                        ),
+                                        icon:
+                                            reactions?.contains(myPubKey) ??
+                                                false
+                                            ? Icon(
+                                                IconUtils.like,
+                                                color:
+                                                    theme.colorScheme.secondary,
+                                              )
+                                            : const Icon(IconUtils.heart),
                                       ),
                                       if (reactions?.isNotEmpty ?? false)
                                         Padding(

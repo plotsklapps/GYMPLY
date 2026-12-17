@@ -6,7 +6,6 @@ import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/theme/icons.dart';
-import 'package:gymply/widgets/bicepslike_icon.dart';
 import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
@@ -301,7 +300,10 @@ class WorkoutNote extends SignalWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     IconButton(
-                      icon: BicepsLikeIcon(isLiked: hasLiked),
+                      icon: Icon(
+                        hasLiked ? IconUtils.like : IconUtils.heart,
+                        color: hasLiked ? theme.colorScheme.secondary : null,
+                      ),
                       onPressed: () async {
                         await nostrService.sendLike(
                           event.id,

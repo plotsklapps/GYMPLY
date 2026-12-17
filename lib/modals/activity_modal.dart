@@ -8,7 +8,6 @@ import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/theme/icons.dart';
-import 'package:gymply/widgets/bicepslike_icon.dart';
 import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
@@ -154,7 +153,11 @@ class _ActivityTile extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             subtitle: Text(timestamp, style: theme.textTheme.labelSmall),
-            trailing: const BicepsLikeIcon(isLiked: true, size: 20),
+            trailing: Icon(
+              IconUtils.like,
+              color: theme.colorScheme.secondary,
+              size: 20,
+            ),
           ),
         );
 
