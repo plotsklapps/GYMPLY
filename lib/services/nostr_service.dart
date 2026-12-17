@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart'; // For SHA-256 calculation
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:gymply/models/nostractivity_model.dart';
 import 'package:gymply/services/connectivity_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:logger/logger.dart';
@@ -45,12 +46,23 @@ class NostrService {
   // now GYMPLY sticks with it.
   static const int kGymplyWorkoutKind = 6742;
 
+  // NIP-02 Contact List event kind.
+  static const int kContactListKind = 3;
+
   // NIP-56 Reporting event kind.
   static const int kReportEventKind = 1984;
 
-  // Local persistence keys for user-level feed moderation.
+  // Local persistence keys for user-level feed moderation, follows & activity.
   static const String _kBlockedPubkeysKey = 'nostr_blocked_pubkeys';
   static const String _kHiddenEventsKey = 'nostr_hidden_events';
+  static const String _kFollowedPubkeysKey = 'nostr_followed_pubkeys';
+  static const String _kKnownFollowersKey = 'nostr_known_followers';
+  static const String _kSeenActivityEventsKey = 'nostr_seen_activity_events';
+  static const String _kLastActivityCheckKey = 'nostr_last_activity_check';
+  static const String _kActivityBaselineOwnerKey =
+      'nostr_activity_baseline_owner';
+  static const int _kMaxAuthorsPerFilter = 150;
+  static const int _kMaxSeenActivityIds = 500;
 
   // Static list of 8 reliable Nostr relays.
   final List<String> _defaultRelays = <String>[
@@ -150,12 +162,47 @@ class NostrService {
     options: const SignalOptions<Set<String>>(name: 'sHiddenEventIds'),
   );
 
-  // --- SUBSCRIPTIONS ---
+  // Set of followed Nostr pubkeys (hex) synced via NIP-02 (kind 3).
+  final Signal<Set<String>> sFollowedPubkeys = Signal<Set<String>>(
+    <String>{},
+    options: const SignalOptions<Set<String>>(name: 'sFollowedPubkeys'),
+  );
+
+  // Pubkeys with an in-flight follow/unfollow broadcast (prevents double-taps).
+  final Signal<Set<String>> sFollowBusyPubkeys = Signal<Set<String>>(
+    <String>{},
+    options: const SignalOptions<Set<String>>(name: 'sFollowBusyPubkeys'),
+  );
+
+  // Unread in-app GYMPLY Nostr activity (followers, workout likes & replies).
+  final Signal<List<NostrActivityItem>> sUnreadActivity =
+      Signal<List<NostrActivityItem>>(
+        <NostrActivityItem>[],
+        options: const SignalOptions<List<NostrActivityItem>>(
+          name: 'sUnreadActivity',
+        ),
+      );
+
+  // --- SUBSCRIPTIONS & INTERNAL STATE ---
 
   StreamSubscription<Nip01Event>? _feedSubscription;
+  final List<StreamSubscription<Nip01Event>> _followingFeedSubscriptions =
+      <StreamSubscription<Nip01Event>>[];
   StreamSubscription<Nip01Event>? _reactionSubscription;
   StreamSubscription<Nip01Event>? _commentSubscription;
   Timer? _engagementDebounce;
+
+  Nip01Event? _latestContactListEvent;
+  final Set<String> _metadataInFlight = <String>{};
+  final Map<String, Nip01Event> _ownWorkoutsById = <String, Nip01Event>{};
+
+  // Persisted activity baseline state so only genuinely new activity alerts.
+  String? _activityBaselineOwner;
+  int _lastActivityCheck = 0;
+  Set<String> _knownFollowerPubkeys = <String>{};
+  Set<String> _seenActivityEventIds = <String>{};
+  bool _isCheckingActivity = false;
+  DateTime? _lastActivityPollAt;
 
   // --- METHODS ---
 
@@ -169,8 +216,9 @@ class NostrService {
     sNpub.value = npub;
     sNsec.value = nsec != null;
 
-    // Load locally blocked users and hidden content IDs.
+    // Load locally blocked users, cached follows, and activity baseline.
     await _loadModerationLists();
+    await _loadFollowAndActivityState();
 
     // Reactive effect to handle login/metadata when online.
     effect(() async {
@@ -192,6 +240,10 @@ class NostrService {
         if (sMetadata.value == null) {
           await fetchMetadata(silent: true);
         }
+
+        // Refresh NIP-02 contact list and check for new in-app activity.
+        unawaited(fetchFollowedPubkeys());
+        unawaited(checkForNewActivity());
       }
     });
 
@@ -368,26 +420,21 @@ class NostrService {
       ],
     );
 
-    // Broadcast event to relays.
+    // Broadcast event to relays (UI caller shows the single 'Posted to Feed!'
+    // confirmation toast so users never see duplicate toasts).
     unawaited(
       _ndk.broadcast.broadcast(nostrEvent: event).broadcastDoneFuture.then((_) {
-        // Log success.
         _logger.i('Workout post broadcast confirmed by relays.');
-
-        // Show toast to user.
-        ToastService.showSuccess(
-          title: 'Workout Note Broadcasted',
-          subtitle: 'Added Workout Note to GYMPLY. feed',
-        );
       }),
     );
 
-    // Instant UI injection (no need to refresh feed).
-    final List<Nip01Event> newList = <Nip01Event>[event, ...sFeedEvents.value]
-      ..sort((Nip01Event a, Nip01Event b) {
-        return b.createdAt.compareTo(a.createdAt);
-      });
-    sFeedEvents.value = newList;
+    // Instant UI injection (no need to refresh feed) and cache as own workout.
+    _ownWorkoutsById[event.id] = event;
+    sFeedEvents.value = NostrFeedHelper.sortFeedEvents(
+      <Nip01Event>[event, ...sFeedEvents.value],
+      followedPubkeys: sFollowedPubkeys.value,
+      myPubkey: currentPubkeyHex,
+    );
   }
 
   // Publish a Comment (Kind 1).
@@ -445,7 +492,7 @@ class NostrService {
       await _ndk.broadcast.broadcast(nostrEvent: event).broadcastDoneFuture;
 
       // Fetch metadata for the commenter (me).
-      await _resolveMetadata(event.pubKey);
+      await resolveMetadataIfNeeded(event.pubKey);
 
       _logger.i('Comment broadcasted successfully');
     } on Object catch (e) {
@@ -508,8 +555,13 @@ class NostrService {
     }
   }
 
-  // Sends 'Like' (Kind 7) to WorkoutNote or Comment.
-  Future<void> sendLike(String eventId, {String? rootId}) async {
+  // Sends 'Like' (Kind 7, NIP-25) to a WorkoutNote or Comment, tagging the
+  // target event's author pubkey so other Nostr clients also notify them.
+  Future<void> sendLike(
+    String eventId, {
+    required String targetPubkey,
+    String? rootId,
+  }) async {
     if (!sNsec.value) return;
 
     final String myPubkey = Nip19.decode(sNpub.value!);
@@ -529,7 +581,7 @@ class NostrService {
     reactions[eventId] = eventLikes;
     sFeedReactions.value = reactions;
 
-    // Create Kind 7 'Like' event.
+    // Create Kind 7 'Like' event (NIP-25).
     final Nip01Event event = Nip01Event(
       pubKey: myPubkey,
       kind: 7,
@@ -537,7 +589,7 @@ class NostrService {
       createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
       tags: <List<String>>[
         <String>['e', eventId],
-        <String>['p', myPubkey],
+        <String>['p', targetPubkey],
         if (rootId != null && rootId != eventId)
           <String>['e', rootId, '', 'root'],
       ],
@@ -563,12 +615,20 @@ class NostrService {
     // Only users with a private key (nsec) can delete their own events.
     if (!sNsec.value) return;
 
-    // Optimistic UI update: Remove from sFeedEvents signal immediately.
+    // Optimistic UI update: Remove from sFeedEvents, own-workout cache, and
+    // any unread activity referencing this deleted workout.
+    _ownWorkoutsById.remove(eventId);
     final List<Nip01Event> events = List<Nip01Event>.from(sFeedEvents.value)
       ..removeWhere((Nip01Event e) {
         return e.id == eventId;
       });
     sFeedEvents.value = events;
+    final List<NostrActivityItem> remainingActivity = sUnreadActivity.value
+        .where((NostrActivityItem item) => item.workoutEventId != eventId)
+        .toList();
+    if (remainingActivity.length != sUnreadActivity.value.length) {
+      sUnreadActivity.value = remainingActivity;
+    }
 
     // Refresh reaction subscription to exclude the deleted event.
     _updateEngagementSubscription();
@@ -610,7 +670,117 @@ class NostrService {
 
   // --- FEED LOGIC ---
 
-  // Set up Nostr subscription for GYMPLY workout events.
+  /// Hex public key of the currently signed-in Nostr account, or an empty
+  /// string when signed out (never throws on malformed keys).
+  String get currentPubkeyHex {
+    final String? npub = sNpub.value;
+    if (npub == null) return '';
+    try {
+      return Nip19.decode(npub);
+    } on Object catch (_) {
+      return '';
+    }
+  }
+
+  // Re-sorts the in-memory feed so followed users and own posts stay on top.
+  void _resortFeedEvents() {
+    if (sFeedEvents.value.isEmpty) return;
+    sFeedEvents.value = NostrFeedHelper.sortFeedEvents(
+      sFeedEvents.value,
+      followedPubkeys: sFollowedPubkeys.value,
+      myPubkey: currentPubkeyHex,
+    );
+  }
+
+  // Handles an incoming GYMPLY workout event from either the priority
+  // (following + own) subscription or the global subscription.
+  Future<void> _handleFeedEvent(Nip01Event event) async {
+    // Skip posts from locally blocked users or reported events.
+    if (sBlockedPubkeys.value.contains(event.pubKey) ||
+        sHiddenEventIds.value.contains(event.id)) {
+      return;
+    }
+
+    // Cache own workouts for activity resolution.
+    if (currentPubkeyHex.isNotEmpty && event.pubKey == currentPubkeyHex) {
+      _ownWorkoutsById[event.id] = event;
+    }
+
+    // Duplicate Check: Process only unique IDs.
+    if (!sFeedEvents.value.any((Nip01Event e) => e.id == event.id)) {
+      sFeedEvents.value = NostrFeedHelper.sortFeedEvents(
+        <Nip01Event>[event, ...sFeedEvents.value],
+        followedPubkeys: sFollowedPubkeys.value,
+        myPubkey: currentPubkeyHex,
+      );
+
+      // Fetch user's name/avatar and refresh listeners.
+      unawaited(resolveMetadataIfNeeded(event.pubKey));
+
+      // Debounce the engagement subscription update.
+      _engagementDebounce?.cancel();
+      _engagementDebounce = Timer(
+        const Duration(seconds: 2),
+        _updateEngagementSubscription,
+      );
+    }
+
+    // Loading State Cleanup.
+    if (sLoadingFeed.value && sFeedEvents.value.isNotEmpty) {
+      sLoadingFeed.value = false;
+    }
+  }
+
+  Future<void> _cancelFollowingFeedSubscriptions() async {
+    for (final StreamSubscription<Nip01Event> sub
+        in _followingFeedSubscriptions) {
+      await sub.cancel();
+    }
+    _followingFeedSubscriptions.clear();
+  }
+
+  // Subscribes specifically to workouts from followed users (plus own
+  // workouts) so they are always fetched even when older than the latest 50
+  // global posts.
+  void _startFollowingFeedSubscriptions() {
+    if (!sIsOnline.value) return;
+    final String myPubkey = currentPubkeyHex;
+    final Set<String> priorityAuthors = Set<String>.from(
+      sFollowedPubkeys.value,
+    );
+    if (myPubkey.isNotEmpty) {
+      priorityAuthors.add(myPubkey);
+    }
+    priorityAuthors.removeAll(sBlockedPubkeys.value);
+    if (priorityAuthors.isEmpty) return;
+
+    final List<String> authorList = priorityAuthors.toList();
+    for (int i = 0; i < authorList.length; i += _kMaxAuthorsPerFilter) {
+      final int end = (i + _kMaxAuthorsPerFilter).clamp(0, authorList.length);
+      final List<String> chunk = authorList.sublist(i, end);
+      final StreamSubscription<Nip01Event> sub = _ndk.requests
+          .subscription(
+            name: 'gymply-following-feed-$i',
+            filter: Filter(
+              kinds: <int>[kGymplyWorkoutKind],
+              authors: chunk,
+              limit: 50,
+            ),
+          )
+          .stream
+          .listen(
+            (Nip01Event event) {
+              unawaited(_handleFeedEvent(event));
+            },
+            onError: (Object e) {
+              _logger.e('NostrService: Following feed subscription error: $e');
+            },
+          );
+      _followingFeedSubscriptions.add(sub);
+    }
+  }
+
+  // Set up Nostr subscriptions for GYMPLY workout events (priority + global).
   void startFeedSubscriptions() {
     // Prevent multiple simultaneous subscriptions.
     if (_feedSubscription != null) return;
@@ -621,7 +791,10 @@ class NostrService {
     // Set Signal.
     sLoadingFeed.value = true;
 
-    // Request a subscription for Kind 6742 (GYMPLY Workouts): 50 events max.
+    // 1. Start priority subscription for followed users + own workouts.
+    _startFollowingFeedSubscriptions();
+
+    // 2. Request global subscription for Kind 6742 (GYMPLY Workouts): 50 max.
     _feedSubscription = _ndk.requests
         .subscription(
           name: 'gymply-global-feed',
@@ -629,41 +802,8 @@ class NostrService {
         )
         .stream
         .listen(
-          (Nip01Event event) async {
-            // Skip posts from locally blocked users or reported events.
-            if (sBlockedPubkeys.value.contains(event.pubKey) ||
-                sHiddenEventIds.value.contains(event.id)) {
-              return;
-            }
-
-            // Duplicate Check: Process only unique IDs.
-            if (!sFeedEvents.value.any((Nip01Event e) {
-              return e.id == event.id;
-            })) {
-              // Update Feed List (newest first).
-              final List<Nip01Event> newList =
-                  <Nip01Event>[event, ...sFeedEvents.value]
-                    ..sort((Nip01Event a, Nip01Event b) {
-                      return b.createdAt.compareTo(a.createdAt);
-                    });
-              // Set Signal.
-              sFeedEvents.value = newList;
-
-              // Fetch user's name/avatar and refresh listeners.
-              await _resolveMetadata(event.pubKey);
-
-              // Debounce the engagement subscription update.
-              _engagementDebounce?.cancel();
-              _engagementDebounce = Timer(
-                const Duration(seconds: 2),
-                _updateEngagementSubscription,
-              );
-            }
-
-            // Loading State Cleanup.
-            if (sLoadingFeed.value && sFeedEvents.value.isNotEmpty) {
-              sLoadingFeed.value = false;
-            }
+          (Nip01Event event) {
+            unawaited(_handleFeedEvent(event));
           },
           onError: (Object e) {
             _logger.e('NostrService: Feed subscription error: $e');
@@ -733,7 +873,7 @@ class NostrService {
             sFeedReactions.value = reactions;
 
             // Fetch metadata for the person who liked.
-            unawaited(_resolveMetadata(event.pubKey));
+            unawaited(resolveMetadataIfNeeded(event.pubKey));
           }
           // Handle Comments (Kind 1).
           else if (event.kind == 1) {
@@ -782,7 +922,7 @@ class NostrService {
                         a.createdAt.compareTo(b.createdAt),
                   );
               sActiveWorkoutComments.value = newList;
-              await _resolveMetadata(event.pubKey);
+              await resolveMetadataIfNeeded(event.pubKey);
             }
           }
           // Handle Reactions (Kind 7) to comments.
@@ -816,33 +956,30 @@ class NostrService {
     sActiveWorkoutComments.value = <Nip01Event>[];
   }
 
-  // Fetch Nostr profile data for a specific user and cache it.
-  Future<void> _resolveMetadata(String pubkey) async {
-    // User's metadata already present, skip fetch.
-    if (sFeedMetadata.value.containsKey(pubkey)) return;
+  // Lazily resolve profile metadata for a pubkey without duplicate requests
+  // or user-facing error toasts (safe for scrolling large Following lists).
+  Future<void> resolveMetadataIfNeeded(String pubkey) async {
+    if (pubkey.isEmpty ||
+        sFeedMetadata.value.containsKey(pubkey) ||
+        _metadataInFlight.contains(pubkey) ||
+        !sIsOnline.value) {
+      return;
+    }
 
+    _metadataInFlight.add(pubkey);
     try {
-      // Load profile (Name, Avatar, etc.) from NDK.
-      // Resolve SILENTLY as this is background activity.
       final Metadata? meta = await getMetadataForPubkey(pubkey, silent: true);
-
       if (meta != null) {
-        // Set Signal from new Map to trigger UI change.
         final Map<String, Metadata> newMap = Map<String, Metadata>.from(
           sFeedMetadata.value,
         );
         newMap[pubkey] = meta;
         sFeedMetadata.value = newMap;
-
-        // Log success.
-        _logger.i('Metadata resolved for $pubkey');
       }
     } on Object catch (e) {
-      // Log error.
-      _logger.e('Could not resolve metadata for $pubkey: $e');
-
-      // Show toast to user.
-      ToastService.showError(title: 'Error Resolving Metadata', subtitle: '$e');
+      _logger.w('Could not resolve metadata for $pubkey: $e');
+    } finally {
+      _metadataInFlight.remove(pubkey);
     }
   }
 
@@ -850,6 +987,7 @@ class NostrService {
   Future<void> stopFeedSubscriptions() async {
     _engagementDebounce?.cancel();
     await _feedSubscription?.cancel();
+    await _cancelFollowingFeedSubscriptions();
     await _reactionSubscription?.cancel();
     _feedSubscription = null;
     _reactionSubscription = null;
@@ -862,6 +1000,7 @@ class NostrService {
     sFeedComments.value = <String, Set<String>>{};
     await stopFeedSubscriptions();
     startFeedSubscriptions();
+    unawaited(checkForNewActivity(force: true));
   }
 
   // --- OTHERS ---
@@ -943,6 +1082,9 @@ class NostrService {
       sNpub.value = keyPair.publicKeyBech32;
       sNsec.value = true;
 
+      // Reset follow/activity state for newly generated account.
+      await _resetFollowAndActivityState();
+
       // Login to NDK with new keys.
       await _loginToNdk(sNpub.value!, keyPair.privateKeyBech32);
 
@@ -951,6 +1093,8 @@ class NostrService {
 
       // One-time relay list publication for new users.
       unawaited(publishRelayList());
+      unawaited(fetchFollowedPubkeys());
+      unawaited(checkForNewActivity(force: true));
 
       // Log success.
       _logger.i('Keys generated successfully');
@@ -1005,6 +1149,9 @@ class NostrService {
         return false;
       }
 
+      // Reset cached follow/activity state when switching accounts.
+      await _resetFollowAndActivityState();
+
       // Login to NDK.
       await _loginToNdk(sNpub.value!, sNsec.value ? cleanInput : null);
 
@@ -1013,6 +1160,8 @@ class NostrService {
 
       // One-time relay list publication for new users.
       unawaited(publishRelayList());
+      unawaited(fetchFollowedPubkeys());
+      unawaited(checkForNewActivity(force: true));
 
       // Log success.
       _logger.i('Keys imported successfully');
@@ -1040,6 +1189,7 @@ class NostrService {
     // Delete keys from FlutterSecureStorage.
     await _storage.delete(key: 'nostr_npub');
     await _storage.delete(key: 'nostr_nsec');
+    await _resetFollowAndActivityState();
 
     // Logout from NDK.
     _ndk.accounts.logout();
@@ -1057,50 +1207,570 @@ class NostrService {
     await stopFeedSubscriptions();
   }
 
+  // --- STORAGE HELPERS ---
+
+  // Reads a JSON-encoded string list from secure storage as a Set, returning
+  // an empty set when absent or malformed.
+  Future<Set<String>> _readStringSet(String key) async {
+    try {
+      final String? raw = await _storage.read(key: key);
+      if (raw == null || raw.isEmpty) return <String>{};
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is List<dynamic>) {
+        return decoded.whereType<String>().toSet();
+      }
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to read $key: $e');
+    }
+    return <String>{};
+  }
+
+  // Persists an iterable of strings as a JSON array in secure storage.
+  Future<void> _writeStringSet(String key, Iterable<String> values) async {
+    try {
+      await _storage.write(key: key, value: jsonEncode(values.toList()));
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to persist $key: $e');
+    }
+  }
+
+  // --- FOLLOWS (NIP-02 KIND 3) & IN-APP ACTIVITY ---
+
+  Future<void> _loadFollowAndActivityState() async {
+    sFollowedPubkeys.value = await _readStringSet(_kFollowedPubkeysKey);
+    _knownFollowerPubkeys = await _readStringSet(_kKnownFollowersKey);
+    _seenActivityEventIds = await _readStringSet(_kSeenActivityEventsKey);
+    try {
+      _activityBaselineOwner = await _storage.read(
+        key: _kActivityBaselineOwnerKey,
+      );
+      final String? rawLastCheck = await _storage.read(
+        key: _kLastActivityCheckKey,
+      );
+      _lastActivityCheck = int.tryParse(rawLastCheck ?? '') ?? 0;
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to load activity metadata: $e');
+    }
+  }
+
+  Future<void> _resetFollowAndActivityState() async {
+    sFollowedPubkeys.value = <String>{};
+    sFollowBusyPubkeys.value = <String>{};
+    sUnreadActivity.value = <NostrActivityItem>[];
+    _latestContactListEvent = null;
+    _ownWorkoutsById.clear();
+    _activityBaselineOwner = null;
+    _lastActivityCheck = 0;
+    _knownFollowerPubkeys = <String>{};
+    _seenActivityEventIds = <String>{};
+    _lastActivityPollAt = null;
+    await _storage.delete(key: _kFollowedPubkeysKey);
+    await _storage.delete(key: _kKnownFollowersKey);
+    await _storage.delete(key: _kSeenActivityEventsKey);
+    await _storage.delete(key: _kLastActivityCheckKey);
+    await _storage.delete(key: _kActivityBaselineOwnerKey);
+  }
+
+  Future<void> _persistActivityState() async {
+    try {
+      if (_activityBaselineOwner != null) {
+        await _storage.write(
+          key: _kActivityBaselineOwnerKey,
+          value: _activityBaselineOwner,
+        );
+      }
+      await _storage.write(
+        key: _kLastActivityCheckKey,
+        value: '$_lastActivityCheck',
+      );
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to persist activity metadata: $e');
+    }
+    await _writeStringSet(_kKnownFollowersKey, _knownFollowerPubkeys);
+    // Bound seen activity event IDs so secure storage stays compact.
+    final List<String> boundedSeen =
+        _seenActivityEventIds.length > _kMaxSeenActivityIds
+        ? _seenActivityEventIds
+              .skip(_seenActivityEventIds.length - _kMaxSeenActivityIds)
+              .toList()
+        : _seenActivityEventIds.toList();
+    _seenActivityEventIds = boundedSeen.toSet();
+    await _writeStringSet(_kSeenActivityEventsKey, boundedSeen);
+  }
+
+  /// Returns `true` if the signed-in user currently follows [pubkey] (hex).
+  bool isFollowing(String pubkey) {
+    return sFollowedPubkeys.value.contains(pubkey);
+  }
+
+  // Queries relays for the newest NIP-02 (kind 3) contact list event of
+  // [pubkeyHex], returning `null` if none is found.
+  Future<Nip01Event?> _fetchLatestContactListEvent(String pubkeyHex) async {
+    try {
+      final List<Nip01Event> events = await _ndk.requests
+          .query(
+            name: 'gymply-contact-list',
+            cacheRead: false,
+            timeout: const Duration(seconds: 5),
+            filter: Filter(
+              kinds: <int>[kContactListKind],
+              authors: <String>[pubkeyHex],
+              limit: 5,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 6));
+
+      Nip01Event? newest;
+      for (final Nip01Event event in events) {
+        if (event.kind != kContactListKind || event.pubKey != pubkeyHex) {
+          continue;
+        }
+        if (newest == null || event.createdAt > newest.createdAt) {
+          newest = event;
+        }
+      }
+      if (newest != null) {
+        _latestContactListEvent = newest;
+      }
+      return newest;
+    } on Object catch (e) {
+      _logger.w('NostrService: Failed to fetch kind-3 contact list: $e');
+      return null;
+    }
+  }
+
+  /// Syncs the user's NIP-02 (`kind 3`) follow list from relays and updates
+  /// feed prioritization accordingly. Works in both `nsec` and read-only
+  /// `npub` mode.
+  Future<void> fetchFollowedPubkeys() async {
+    if (!sIsOnline.value || sNpub.value == null) return;
+    final String myPubkey = currentPubkeyHex;
+    if (myPubkey.isEmpty) return;
+
+    final Nip01Event? latest = await _fetchLatestContactListEvent(myPubkey);
+    if (latest == null) return;
+
+    final Set<String> fetched = NostrFeedHelper.extractContactPubkeys(
+      latest,
+      excludePubkey: myPubkey,
+    );
+    final bool changed =
+        fetched.length != sFollowedPubkeys.value.length ||
+        !fetched.containsAll(sFollowedPubkeys.value);
+
+    sFollowedPubkeys.value = fetched;
+    await _writeStringSet(_kFollowedPubkeysKey, fetched);
+
+    if (changed) {
+      _resortFeedEvents();
+      if (_feedSubscription != null) {
+        await _cancelFollowingFeedSubscriptions();
+        _startFollowingFeedSubscriptions();
+      }
+    }
+    _logger.i('NostrService: Synced ${fetched.length} NIP-02 follows.');
+  }
+
+  /// Follows [pubkey] (hex) by safely fetching the latest NIP-02 (`kind 3`)
+  /// contact list, adding only the target `p`-tag while preserving all
+  /// existing contacts/tags/content, and broadcasting the updated event.
+  Future<void> followUser(
+    String pubkey, {
+    String? displayName,
+    bool silent = false,
+  }) async {
+    await _updateFollowRelation(
+      pubkey,
+      follow: true,
+      displayName: displayName,
+      silent: silent,
+    );
+  }
+
+  /// Unfollows [pubkey] (hex) via a lossless NIP-02 (`kind 3`) update.
+  Future<void> unfollowUser(
+    String pubkey, {
+    String? displayName,
+    bool silent = false,
+  }) async {
+    await _updateFollowRelation(
+      pubkey,
+      follow: false,
+      displayName: displayName,
+      silent: silent,
+    );
+  }
+
+  Future<void> _updateFollowRelation(
+    String pubkey, {
+    required bool follow,
+    String? displayName,
+    bool silent = false,
+  }) async {
+    if (!sNsec.value || sNpub.value == null) return;
+    final String myPubkey = currentPubkeyHex;
+    if (myPubkey.isEmpty || pubkey.isEmpty || pubkey == myPubkey) return;
+    if (follow && sFollowedPubkeys.value.contains(pubkey)) return;
+    if (!follow && !sFollowedPubkeys.value.contains(pubkey)) return;
+    if (sFollowBusyPubkeys.value.contains(pubkey)) return;
+
+    sFollowBusyPubkeys.value = Set<String>.from(sFollowBusyPubkeys.value)
+      ..add(pubkey);
+
+    final Set<String> previousFollowed = sFollowedPubkeys.value;
+    bool appliedOptimistically = false;
+
+    try {
+      // Always fetch the latest kind-3 from relays first so we never clobber
+      // contacts added from other Nostr clients (Primal, Damus, Amethyst).
+      Nip01Event? baseEvent = await _fetchLatestContactListEvent(myPubkey);
+      baseEvent ??= _latestContactListEvent;
+
+      // Safety guard: if we know the user already follows people locally,
+      // never publish a brand-new kind-3 without the full base list.
+      if (baseEvent == null && previousFollowed.isNotEmpty) {
+        if (!silent) {
+          ToastService.showError(
+            title: 'Sync Failed',
+            subtitle: 'Could not load your Nostr follow list. Try again.',
+          );
+        }
+        return;
+      }
+
+      final List<List<String>> updatedTags =
+          NostrFeedHelper.mergeContactListTags(
+            baseEvent?.tags ?? <List<String>>[],
+            targetPubkey: pubkey,
+            follow: follow,
+          );
+
+      final int nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final int previousCreatedAt = baseEvent?.createdAt ?? 0;
+      final int createdAt = nowSec > previousCreatedAt
+          ? nowSec
+          : previousCreatedAt + 1;
+
+      final Nip01Event updatedEvent = Nip01Event(
+        pubKey: myPubkey,
+        kind: kContactListKind,
+        content: baseEvent?.content ?? '',
+        createdAt: createdAt,
+        tags: updatedTags,
+      );
+
+      // Update local state immediately for snappy UX (rolled back on error).
+      final Set<String> updatedSet = Set<String>.from(previousFollowed);
+      if (follow) {
+        updatedSet.add(pubkey);
+      } else {
+        updatedSet.remove(pubkey);
+      }
+      sFollowedPubkeys.value = updatedSet;
+      appliedOptimistically = true;
+      await _writeStringSet(_kFollowedPubkeysKey, updatedSet);
+      _resortFeedEvents();
+
+      // Broadcast lossless NIP-02 update.
+      await _ndk.broadcast
+          .broadcast(nostrEvent: updatedEvent)
+          .broadcastDoneFuture;
+      _latestContactListEvent = updatedEvent;
+
+      // Refresh followed feed subscription or fetch newly followed author's
+      // recent GYMPLY workouts right away.
+      if (follow) {
+        unawaited(_fetchRecentWorkoutsForAuthor(pubkey));
+      }
+      if (_feedSubscription != null) {
+        await _cancelFollowingFeedSubscriptions();
+        _startFollowingFeedSubscriptions();
+      }
+
+      if (!silent) {
+        final String label = displayName ?? NostrFeedHelper.displayName(pubkey);
+        ToastService.showSuccess(
+          title: follow ? 'Following' : 'Unfollowed',
+          subtitle: follow
+              ? 'Posts from $label will appear at the top of your feed.'
+              : 'You are no longer following $label.',
+        );
+      }
+    } on Object catch (e) {
+      // Roll back optimistic state so UI stays consistent with relays.
+      if (appliedOptimistically) {
+        sFollowedPubkeys.value = previousFollowed;
+        await _writeStringSet(_kFollowedPubkeysKey, previousFollowed);
+        _resortFeedEvents();
+      }
+      _logger.e('NostrService: Follow update failed for $pubkey: $e');
+      if (!silent) {
+        ToastService.showError(
+          title: follow ? 'Follow Failed' : 'Unfollow Failed',
+          subtitle: '$e',
+        );
+      }
+    } finally {
+      sFollowBusyPubkeys.value = Set<String>.from(sFollowBusyPubkeys.value)
+        ..remove(pubkey);
+    }
+  }
+
+  Future<void> _fetchRecentWorkoutsForAuthor(String authorPubkey) async {
+    if (!sIsOnline.value) return;
+    try {
+      final List<Nip01Event> events = await _ndk.requests
+          .query(
+            name: 'gymply-author-workouts',
+            timeout: const Duration(seconds: 5),
+            filter: Filter(
+              kinds: <int>[kGymplyWorkoutKind],
+              authors: <String>[authorPubkey],
+              limit: 20,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 6));
+      for (final Nip01Event event in events) {
+        await _handleFeedEvent(event);
+      }
+    } on Object catch (e) {
+      _logger.w('NostrService: Could not fetch workouts for $authorPubkey: $e');
+    }
+  }
+
+  /// Checks Nostr relays for new GYMPLY-relevant activity (new followers,
+  /// likes on your GYMPLY workouts, and comments on your GYMPLY workouts).
+  ///
+  /// Runs silently in-app only when a Nostr account is signed in and online.
+  /// Establishes a clean baseline on the very first run so historical events
+  /// never trigger a flood of alerts.
+  Future<void> checkForNewActivity({bool force = false}) async {
+    if (!sIsOnline.value || sNpub.value == null || _isCheckingActivity) return;
+    final String myPubkey = currentPubkeyHex;
+    if (myPubkey.isEmpty) return;
+
+    // Rate-limit automatic checks when switching apps rapidly.
+    final DateTime now = DateTime.now();
+    if (!force &&
+        _lastActivityPollAt != null &&
+        now.difference(_lastActivityPollAt!) < const Duration(seconds: 30)) {
+      return;
+    }
+
+    _isCheckingActivity = true;
+    _lastActivityPollAt = now;
+
+    try {
+      final bool isFirstBaseline = _activityBaselineOwner != myPubkey;
+      final int nowSec = now.millisecondsSinceEpoch ~/ 1000;
+      // Use a small 5-minute clock-skew overlap on incremental checks;
+      // _seenActivityEventIds and _knownFollowerPubkeys prevent duplicates.
+      final int? querySince = isFirstBaseline || _lastActivityCheck <= 0
+          ? null
+          : (_lastActivityCheck - 300).clamp(0, nowSec);
+
+      // 1. Fetch user's own GYMPLY workout posts (kind 6742).
+      final List<Nip01Event> ownWorkouts = await _ndk.requests
+          .query(
+            name: 'gymply-own-workouts',
+            timeout: const Duration(seconds: 5),
+            filter: Filter(
+              kinds: <int>[kGymplyWorkoutKind],
+              authors: <String>[myPubkey],
+              limit: 50,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 6));
+
+      for (final Nip01Event workout in ownWorkouts) {
+        if (NostrFeedHelper.extractWorkoutImageUrl(workout) != null) {
+          _ownWorkoutsById[workout.id] = workout;
+        }
+      }
+
+      // 2. Fetch GYMPLY-only likes (kind 7) and comments (kind 1) strictly
+      // referencing our own kind-6742 workout event IDs.
+      List<Nip01Event> engagementEvents = <Nip01Event>[];
+      if (_ownWorkoutsById.isNotEmpty) {
+        engagementEvents = await _ndk.requests
+            .query(
+              name: 'gymply-activity-engagement',
+              cacheRead: false,
+              timeout: const Duration(seconds: 5),
+              filter: Filter(
+                kinds: <int>[1, 7],
+                eTags: _ownWorkoutsById.keys.toList(),
+                since: querySince,
+                limit: 100,
+              ),
+            )
+            .future
+            .timeout(const Duration(seconds: 6));
+      }
+
+      // 3. Fetch kind-3 contact lists referencing myPubkey to detect new
+      // followers (anti-spam filtered via _knownFollowerPubkeys).
+      final List<Nip01Event> followerEvents = await _ndk.requests
+          .query(
+            name: 'gymply-activity-followers',
+            cacheRead: false,
+            timeout: const Duration(seconds: 5),
+            filter: Filter(
+              kinds: <int>[kContactListKind],
+              pTags: <String>[myPubkey],
+              since: querySince,
+              limit: 200,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 6));
+
+      // 4. Fetch GYMPLY.-tagged replies mentioning myPubkey so the user is
+      // also notified when someone replies to their comment on another user's
+      // workout post.
+      final List<Nip01Event> replyMentionEvents = await _ndk.requests
+          .query(
+            name: 'gymply-activity-replies',
+            cacheRead: false,
+            timeout: const Duration(seconds: 5),
+            filter: Filter(
+              kinds: <int>[1],
+              pTags: <String>[myPubkey],
+              tTags: <String>['gymply'],
+              since: querySince,
+              limit: 50,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 6));
+
+      // First run for this account: record baseline silently with 0 alerts.
+      if (isFirstBaseline) {
+        _activityBaselineOwner = myPubkey;
+        _lastActivityCheck = nowSec;
+        _knownFollowerPubkeys = <String>{
+          for (final Nip01Event e in followerEvents)
+            if (e.kind == kContactListKind && e.pubKey != myPubkey) e.pubKey,
+        };
+        _seenActivityEventIds = <String>{
+          for (final Nip01Event e in engagementEvents) e.id,
+          for (final Nip01Event e in replyMentionEvents) e.id,
+        };
+        sUnreadActivity.value = <NostrActivityItem>[];
+        await _persistActivityState();
+        _logger.i(
+          'NostrService: Activity baseline initialized '
+          '(${_knownFollowerPubkeys.length} followers, '
+          '${_seenActivityEventIds.length} engagement events).',
+        );
+        return;
+      }
+
+      // Resolve parent GYMPLY. workouts for replies on other users' posts so
+      // tapping the notification opens CommentModal directly on that workout.
+      final Map<String, Nip01Event> workoutsById = <String, Nip01Event>{
+        ..._ownWorkoutsById,
+        for (final Nip01Event feedEvent in sFeedEvents.value)
+          feedEvent.id: feedEvent,
+      };
+      final Set<String> missingWorkoutIds = <String>{};
+      for (final Nip01Event reply in replyMentionEvents) {
+        if (reply.pubKey == myPubkey ||
+            _seenActivityEventIds.contains(reply.id) ||
+            sBlockedPubkeys.value.contains(reply.pubKey) ||
+            sHiddenEventIds.value.contains(reply.id)) {
+          continue;
+        }
+        final String? rootId = NostrFeedHelper.extractRootWorkoutId(reply);
+        if (rootId != null && !workoutsById.containsKey(rootId)) {
+          missingWorkoutIds.add(rootId);
+        }
+      }
+      if (missingWorkoutIds.isNotEmpty) {
+        final List<Nip01Event> parentWorkouts = await _ndk.requests
+            .query(
+              name: 'gymply-activity-parent-workouts',
+              timeout: const Duration(seconds: 5),
+              filter: Filter(
+                ids: missingWorkoutIds.toList(),
+                kinds: <int>[kGymplyWorkoutKind],
+              ),
+            )
+            .future
+            .timeout(const Duration(seconds: 6));
+        for (final Nip01Event workout in parentWorkouts) {
+          if (NostrFeedHelper.extractWorkoutImageUrl(workout) != null) {
+            workoutsById[workout.id] = workout;
+          }
+        }
+      }
+
+      // Build and merge fresh unread activity items without clobbering items
+      // the user has not explicitly dismissed yet.
+      final List<NostrActivityItem> freshItems =
+          NostrFeedHelper.buildActivityItems(
+            myPubkey: myPubkey,
+            ownWorkoutsById: _ownWorkoutsById,
+            engagementEvents: engagementEvents,
+            followerEvents: followerEvents,
+            knownFollowerPubkeys: _knownFollowerPubkeys,
+            seenEventIds: _seenActivityEventIds,
+            blockedPubkeys: sBlockedPubkeys.value,
+            hiddenEventIds: sHiddenEventIds.value,
+            replyMentionEvents: replyMentionEvents,
+            workoutsById: workoutsById,
+          );
+
+      final List<NostrActivityItem> merged =
+          NostrFeedHelper.mergeUnreadActivity(
+            sUnreadActivity.value,
+            freshItems,
+          );
+      sUnreadActivity.value = merged;
+
+      // Resolve metadata in background for all actors and parent workout
+      // authors so ActivityModal and CommentModal render names & avatars.
+      for (final NostrActivityItem item in merged) {
+        for (final String pk in item.actorPubkeys) {
+          unawaited(resolveMetadataIfNeeded(pk));
+        }
+        if (item.workoutEvent != null) {
+          unawaited(resolveMetadataIfNeeded(item.workoutEvent!.pubKey));
+        }
+      }
+    } on Object catch (e) {
+      _logger.w('NostrService: Activity check failed: $e');
+    } finally {
+      _isCheckingActivity = false;
+    }
+  }
+
+  /// Marks all currently unread in-app activity items as read and persists the
+  /// updated baseline so they will not reappear.
+  Future<void> markAllActivityAsRead() async {
+    final List<NostrActivityItem> current = sUnreadActivity.value;
+    if (current.isEmpty) return;
+
+    for (final NostrActivityItem item in current) {
+      if (item.type == NostrActivityType.follower) {
+        _knownFollowerPubkeys.add(item.actorPubkey);
+      }
+      _seenActivityEventIds.addAll(item.sourceEventIds);
+    }
+
+    _lastActivityCheck = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    sUnreadActivity.value = <NostrActivityItem>[];
+    await _persistActivityState();
+  }
+
   // --- MODERATION (LOCAL BLOCK & NIP-56 REPORT) ---
 
   Future<void> _loadModerationLists() async {
-    try {
-      final String? rawBlocked = await _storage.read(key: _kBlockedPubkeysKey);
-      if (rawBlocked != null && rawBlocked.isNotEmpty) {
-        final dynamic decoded = jsonDecode(rawBlocked);
-        if (decoded is List<dynamic>) {
-          sBlockedPubkeys.value = decoded.whereType<String>().toSet();
-        }
-      }
-
-      final String? rawHidden = await _storage.read(key: _kHiddenEventsKey);
-      if (rawHidden != null && rawHidden.isNotEmpty) {
-        final dynamic decoded = jsonDecode(rawHidden);
-        if (decoded is List<dynamic>) {
-          sHiddenEventIds.value = decoded.whereType<String>().toSet();
-        }
-      }
-    } on Object catch (e) {
-      _logger.w('NostrService: Failed to load moderation lists: $e');
-    }
-  }
-
-  Future<void> _persistBlockedPubkeys() async {
-    try {
-      await _storage.write(
-        key: _kBlockedPubkeysKey,
-        value: jsonEncode(sBlockedPubkeys.value.toList()),
-      );
-    } on Object catch (e) {
-      _logger.w('NostrService: Failed to persist blocked pubkeys: $e');
-    }
-  }
-
-  Future<void> _persistHiddenEvents() async {
-    try {
-      await _storage.write(
-        key: _kHiddenEventsKey,
-        value: jsonEncode(sHiddenEventIds.value.toList()),
-      );
-    } on Object catch (e) {
-      _logger.w('NostrService: Failed to persist hidden events: $e');
-    }
+    sBlockedPubkeys.value = await _readStringSet(_kBlockedPubkeysKey);
+    sHiddenEventIds.value = await _readStringSet(_kHiddenEventsKey);
   }
 
   // Returns true if the given hex pubkey is currently blocked locally.
@@ -1114,13 +1784,12 @@ class NostrService {
     String? displayName,
     bool silent = false,
   }) async {
-    final String? myNpub = sNpub.value;
-    if (myNpub != null && Nip19.decode(myNpub) == pubkey) return;
+    if (currentPubkeyHex.isNotEmpty && currentPubkeyHex == pubkey) return;
 
     final Set<String> updated = Set<String>.from(sBlockedPubkeys.value)
       ..add(pubkey);
     sBlockedPubkeys.value = updated;
-    await _persistBlockedPubkeys();
+    await _writeStringSet(_kBlockedPubkeysKey, updated);
 
     // Immediately purge posts and comments by this user from active signals.
     final List<Nip01Event> filteredFeed = sFeedEvents.value
@@ -1138,11 +1807,20 @@ class NostrService {
       sActiveWorkoutComments.value = filteredComments;
     }
 
+    // Purge blocked user from unread activity (including multi-liker groups)
+    // and silently unfollow them if currently followed.
+    sUnreadActivity.value = NostrFeedHelper.purgeBlockedActor(
+      sUnreadActivity.value,
+      pubkey,
+    );
+    if (sNsec.value && isFollowing(pubkey)) {
+      unawaited(unfollowUser(pubkey, displayName: displayName, silent: true));
+    }
+
     _logger.i('NostrService: Blocked user $pubkey');
 
     if (!silent) {
-      final String shortKey = pubkey.substring(0, pubkey.length.clamp(0, 8));
-      final String label = displayName ?? 'User $shortKey';
+      final String label = displayName ?? NostrFeedHelper.displayName(pubkey);
       ToastService.showSuccess(
         title: 'User Blocked',
         subtitle: 'Posts and comments from $label are now hidden.',
@@ -1157,12 +1835,11 @@ class NostrService {
     final Set<String> updated = Set<String>.from(sBlockedPubkeys.value)
       ..remove(pubkey);
     sBlockedPubkeys.value = updated;
-    await _persistBlockedPubkeys();
+    await _writeStringSet(_kBlockedPubkeysKey, updated);
 
     _logger.i('NostrService: Unblocked user $pubkey');
 
-    final String label =
-        displayName ?? 'User ${pubkey.substring(0, pubkey.length.clamp(0, 8))}';
+    final String label = displayName ?? NostrFeedHelper.displayName(pubkey);
     ToastService.showSuccess(
       title: 'User Unblocked',
       subtitle: 'Content from $label is no longer hidden.',
@@ -1185,9 +1862,9 @@ class NostrService {
     final Set<String> updatedHidden = Set<String>.from(sHiddenEventIds.value)
       ..add(eventId);
     sHiddenEventIds.value = updatedHidden;
-    await _persistHiddenEvents();
+    await _writeStringSet(_kHiddenEventsKey, updatedHidden);
 
-    // Immediately remove the reported post or comment from UI.
+    // Immediately remove the reported post or comment from UI and activity.
     final List<Nip01Event> filteredFeed = sFeedEvents.value
         .where((Nip01Event e) => e.id != eventId)
         .toList();
@@ -1201,6 +1878,15 @@ class NostrService {
         .toList();
     if (filteredComments.length != sActiveWorkoutComments.value.length) {
       sActiveWorkoutComments.value = filteredComments;
+    }
+
+    final List<NostrActivityItem> filteredActivity = sUnreadActivity.value
+        .where(
+          (NostrActivityItem item) => !item.sourceEventIds.contains(eventId),
+        )
+        .toList();
+    if (filteredActivity.length != sUnreadActivity.value.length) {
+      sUnreadActivity.value = filteredActivity;
     }
 
     // Remove reported comment ID from feed comment counters if present.

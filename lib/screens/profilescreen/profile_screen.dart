@@ -1,4 +1,6 @@
+import 'package:gymply/modals/following_modal.dart';
 import 'package:gymply/modals/importkeys_modal.dart';
+import 'package:gymply/models/nostractivity_model.dart';
 import 'package:gymply/screens/profilescreen/keycard_widget.dart';
 import 'package:gymply/screens/profilescreen/metadataform_widget.dart';
 import 'package:gymply/screens/profilescreen/onboarding_widget.dart';
@@ -20,6 +22,7 @@ class ProfileScreen extends SignalWidget {
     final bool hasNsec = nostrService.sNsec.value;
     final Metadata? metadata = nostrService.sMetadata.value;
     final Set<String> blockedPubkeys = nostrService.sBlockedPubkeys.value;
+    final Set<String> followedPubkeys = nostrService.sFollowedPubkeys.value;
     final Map<String, Metadata> feedMetadata = nostrService.sFeedMetadata.value;
 
     return Scaffold(
@@ -40,6 +43,7 @@ class ProfileScreen extends SignalWidget {
                     hasNsec: hasNsec,
                     metadata: metadata,
                     blockedPubkeys: blockedPubkeys,
+                    followedCount: followedPubkeys.length,
                     feedMetadata: feedMetadata,
                   ),
               ],
@@ -57,6 +61,7 @@ class _ProfileWidget extends StatelessWidget {
     required this.hasNsec,
     required this.metadata,
     required this.blockedPubkeys,
+    required this.followedCount,
     required this.feedMetadata,
   });
 
@@ -64,6 +69,7 @@ class _ProfileWidget extends StatelessWidget {
   final bool hasNsec;
   final Metadata? metadata;
   final Set<String> blockedPubkeys;
+  final int followedCount;
   final Map<String, Metadata> feedMetadata;
 
   @override
@@ -135,6 +141,33 @@ class _ProfileWidget extends StatelessWidget {
 
           // If nsec is set, show MetaDataForm.
           MetaDataForm(metadata: metadata, canSign: hasNsec),
+          const SizedBox(height: 16),
+
+          // Compact button to view/manage NIP-02 followed users in a modal
+          // sheet so large follow lists never clutter the profile screen.
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(
+                IconUtils.people,
+                color: theme.colorScheme.secondary,
+              ),
+              title: Text(
+                'Following ($followedCount)',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text(
+                'View followed Nostr users prioritized in your feed',
+              ),
+              trailing: const Icon(IconUtils.chevronRight),
+              onTap: () async {
+                await ModalService.showModal(
+                  context: context,
+                  child: const FollowingModal(),
+                );
+              },
+            ),
+          ),
           const SizedBox(height: 24),
           Text(
             'NOSTR KEYS',
@@ -173,9 +206,10 @@ class _ProfileWidget extends StatelessWidget {
             const Divider(),
             ...blockedPubkeys.map((String pubkey) {
               final Metadata? blockedMeta = feedMetadata[pubkey];
-              final String displayName =
-                  blockedMeta?.name ??
-                  'User ${pubkey.substring(0, pubkey.length.clamp(0, 8))}';
+              final String displayName = NostrFeedHelper.displayName(
+                pubkey,
+                metadata: blockedMeta,
+              );
               final String blockedNpub = Nip19.encodePubKey(pubkey);
 
               return Card(

@@ -475,9 +475,15 @@ class _SaveWorkoutModalState extends State<SaveWorkoutModal> {
                             );
 
                             if (_isRoutineOrigin) {
-                              await routineService.updateRoutine(routineToSave);
+                              await routineService.updateRoutine(
+                                routineToSave,
+                                silent: true,
+                              );
                             } else {
-                              await routineService.saveRoutine(routineToSave);
+                              await routineService.saveRoutine(
+                                routineToSave,
+                                silent: true,
+                              );
                             }
                           }
 

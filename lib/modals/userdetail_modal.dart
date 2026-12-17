@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:gymply/models/nostractivity_model.dart';
 import 'package:gymply/services/nostr_service.dart';
-import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/toast_service.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:signals/signals_flutter.dart';
@@ -16,9 +16,12 @@ class UserDetailModal extends SignalWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final String? myNpub = nostrService.sNpub.value;
-    final String myPubkey = myNpub != null ? Nip19.decode(myNpub) : '';
+    final bool hasNsec = nostrService.sNsec.value;
+    final String myPubkey = nostrService.currentPubkeyHex;
     final Set<String> blockedPubkeys = nostrService.sBlockedPubkeys.value;
+    final Set<String> followedPubkeys = nostrService.sFollowedPubkeys.value;
+    final Set<String> busyFollowPubkeys = nostrService.sFollowBusyPubkeys.value;
+    final Map<String, Metadata> feedMetadata = nostrService.sFeedMetadata.value;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -53,9 +56,11 @@ class UserDetailModal extends SignalWidget {
                 for (final (String, Metadata?) user in likers) ...<Widget>[
                   (() {
                     final String pubkey = user.$1;
-                    final Metadata? meta = user.$2;
-                    final String name =
-                        meta?.name ?? 'User ${pubkey.substring(0, 8)}';
+                    final Metadata? meta = user.$2 ?? feedMetadata[pubkey];
+                    final String name = NostrFeedHelper.displayName(
+                      pubkey,
+                      metadata: meta,
+                    );
                     final String? avatar = meta?.picture;
                     final String npub = Nip19.encodePubKey(pubkey);
 
@@ -68,25 +73,7 @@ class UserDetailModal extends SignalWidget {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor:
-                                      theme.colorScheme.surfaceContainerHighest,
-                                  backgroundImage: isValidHttpUrl(avatar)
-                                      ? NetworkImage(avatar!)
-                                      : null,
-                                  child: isValidHttpUrl(avatar)
-                                      ? null
-                                      : SvgPicture.asset(
-                                          'assets/icons/gymplyIcon.svg',
-                                          width: 48,
-                                          height: 48,
-                                          colorFilter: ColorFilter.mode(
-                                            theme.colorScheme.secondary,
-                                            BlendMode.srcIn,
-                                          ),
-                                        ),
-                                ),
+                                NostrAvatar(avatarUrl: avatar, radius: 24),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
@@ -145,6 +132,41 @@ class UserDetailModal extends SignalWidget {
                               ),
                             if (pubkey != myPubkey) ...<Widget>[
                               const SizedBox(height: 8),
+                              if (hasNsec &&
+                                  !blockedPubkeys.contains(pubkey)) ...<Widget>[
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: followedPubkeys.contains(pubkey)
+                                      ? OutlinedButton.icon(
+                                          onPressed:
+                                              busyFollowPubkeys.contains(pubkey)
+                                              ? null
+                                              : () async {
+                                                  await nostrService
+                                                      .unfollowUser(
+                                                        pubkey,
+                                                        displayName: name,
+                                                      );
+                                                },
+                                          icon: const Icon(IconUtils.userCheck),
+                                          label: const Text('UNFOLLOW'),
+                                        )
+                                      : FilledButton.icon(
+                                          onPressed:
+                                              busyFollowPubkeys.contains(pubkey)
+                                              ? null
+                                              : () async {
+                                                  await nostrService.followUser(
+                                                    pubkey,
+                                                    displayName: name,
+                                                  );
+                                                },
+                                          icon: const Icon(IconUtils.userAdd),
+                                          label: const Text('FOLLOW'),
+                                        ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               SizedBox(
                                 width: double.infinity,
                                 child: blockedPubkeys.contains(pubkey)

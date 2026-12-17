@@ -1,14 +1,13 @@
-import 'dart:convert';
-
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/modals/comment_modal.dart';
 import 'package:gymply/modals/reportcontent_modal.dart';
 import 'package:gymply/modals/userdetail_modal.dart';
+import 'package:gymply/models/nostractivity_model.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
-import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/bicepslike_icon.dart';
+import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:signals/signals_flutter.dart';
@@ -36,31 +35,25 @@ class WorkoutNote extends SignalWidget {
       return (pk, metadataMap[pk]);
     }).toList();
 
-    // Parse content.
-    Map<String, dynamic> content = <String, dynamic>{};
-    try {
-      final dynamic decoded = jsonDecode(event.content);
-      if (decoded is Map<String, dynamic>) {
-        content = decoded;
-      }
-    } on Object catch (_) {
+    // Parse GYMPLY. workout payload.
+    final String? imageUrl = NostrFeedHelper.extractWorkoutImageUrl(event);
+    if (imageUrl == null) {
       return const SizedBox.shrink();
     }
 
-    final String? imageUrl = content['image'] as String?;
-    if (imageUrl == null || content['app'] != 'GYMPLY.') {
-      return const SizedBox.shrink();
-    }
-
-    // Fetch identity.
-    final String name =
-        metadata?.name ?? 'User ${event.pubKey.substring(0, 8)}';
+    // Resolve author identity & relationship state.
+    final String name = NostrFeedHelper.displayName(
+      event.pubKey,
+      metadata: metadata,
+    );
     final String? avatar = metadata?.picture;
 
-    // Check ownership and reaction state.
-    final String? myNpub = nostrService.sNpub.value;
-    final String myPubkey = myNpub != null ? Nip19.decode(myNpub) : '';
+    final bool hasNsec = nostrService.sNsec.value;
+    final String myPubkey = nostrService.currentPubkeyHex;
     final bool isMine = event.pubKey == myPubkey;
+    final bool isFollowing = nostrService.sFollowedPubkeys.value.contains(
+      event.pubKey,
+    );
     final bool hasLiked = likes.contains(myPubkey);
 
     final Map<String, Set<String>> commentsMap =
@@ -84,23 +77,7 @@ class WorkoutNote extends SignalWidget {
               );
             },
             child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                backgroundImage: isValidHttpUrl(avatar)
-                    ? NetworkImage(avatar!)
-                    : null,
-                child: isValidHttpUrl(avatar)
-                    ? null
-                    : SvgPicture.asset(
-                        'assets/icons/gymplyIcon.svg',
-                        width: 40,
-                        height: 40,
-                        colorFilter: ColorFilter.mode(
-                          theme.colorScheme.secondary,
-                          BlendMode.srcIn,
-                        ),
-                      ),
-              ),
+              leading: NostrAvatar(avatarUrl: avatar),
               title: Text(
                 name,
                 style: const TextStyle(fontWeight: FontWeight.bold),
@@ -114,6 +91,16 @@ class WorkoutNote extends SignalWidget {
                 onSelected: (String value) async {
                   if (value == 'delete') {
                     await nostrService.deleteWorkoutNote(event.id);
+                  } else if (value == 'follow') {
+                    await nostrService.followUser(
+                      event.pubKey,
+                      displayName: name,
+                    );
+                  } else if (value == 'unfollow') {
+                    await nostrService.unfollowUser(
+                      event.pubKey,
+                      displayName: name,
+                    );
                   } else if (value == 'report') {
                     if (!context.mounted) return;
                     await ModalService.showModal(
@@ -192,6 +179,26 @@ class WorkoutNote extends SignalWidget {
                     ];
                   }
                   return <PopupMenuEntry<String>>[
+                    if (hasNsec)
+                      PopupMenuItem<String>(
+                        value: isFollowing ? 'unfollow' : 'follow',
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Text(
+                              isFollowing ? 'Unfollow User' : 'Follow User',
+                            ),
+                            const SizedBox(width: 12),
+                            Icon(
+                              isFollowing
+                                  ? IconUtils.userCheck
+                                  : IconUtils.userAdd,
+                              color: theme.colorScheme.secondary,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
                     PopupMenuItem<String>(
                       value: 'report',
                       child: Row(
@@ -294,12 +301,12 @@ class WorkoutNote extends SignalWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     IconButton(
-                      icon: Icon(
-                        hasLiked ? IconUtils.like : IconUtils.heart,
-                        color: hasLiked ? theme.colorScheme.secondary : null,
-                      ),
+                      icon: BicepsLikeIcon(isLiked: hasLiked),
                       onPressed: () async {
-                        await nostrService.sendLike(event.id);
+                        await nostrService.sendLike(
+                          event.id,
+                          targetPubkey: event.pubKey,
+                        );
                       },
                     ),
                     if (likes.isNotEmpty) ...<Widget>[
@@ -349,26 +356,9 @@ class WorkoutNote extends SignalWidget {
                                           width: 1.5,
                                         ),
                                       ),
-                                      child: CircleAvatar(
+                                      child: NostrAvatar(
+                                        avatarUrl: avatarUrl,
                                         radius: 11,
-                                        backgroundColor: theme
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                        backgroundImage:
-                                            isValidHttpUrl(avatarUrl)
-                                            ? NetworkImage(avatarUrl!)
-                                            : null,
-                                        child: isValidHttpUrl(avatarUrl)
-                                            ? null
-                                            : SvgPicture.asset(
-                                                'assets/icons/gymplyIcon.svg',
-                                                width: 22,
-                                                height: 22,
-                                                colorFilter: ColorFilter.mode(
-                                                  theme.colorScheme.secondary,
-                                                  BlendMode.srcIn,
-                                                ),
-                                              ),
                                       ),
                                     ),
                                   );

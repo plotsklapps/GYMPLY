@@ -45,16 +45,18 @@ class RoutineService {
     _logger.i('RoutineService: Loaded ${sRoutines.value.length} routines');
   }
 
-  Future<void> saveRoutine(Routine routine) async {
+  Future<void> saveRoutine(Routine routine, {bool silent = false}) async {
     try {
       await _routineBox.put(routine.id, routine);
       sRoutines.value = _routineBox.values.toList();
 
       _logger.i('RoutineService: Saved routine ${routine.title}');
-      ToastService.showSuccess(
-        title: 'Routine Saved',
-        subtitle: '${routine.title} template is ready to use.',
-      );
+      if (!silent) {
+        ToastService.showSuccess(
+          title: 'Routine Saved',
+          subtitle: '${routine.title} template is ready to use.',
+        );
+      }
     } on Object catch (e, stackTrace) {
       _logger.e(
         'RoutineService: Failed to save routine',
@@ -68,16 +70,18 @@ class RoutineService {
     }
   }
 
-  Future<void> updateRoutine(Routine routine) async {
+  Future<void> updateRoutine(Routine routine, {bool silent = false}) async {
     try {
       await _routineBox.put(routine.id, routine);
       sRoutines.value = _routineBox.values.toList();
 
       _logger.i('RoutineService: Updated routine ${routine.title}');
-      ToastService.showSuccess(
-        title: 'Routine Updated',
-        subtitle: '${routine.title} template updated.',
-      );
+      if (!silent) {
+        ToastService.showSuccess(
+          title: 'Routine Updated',
+          subtitle: '${routine.title} template updated.',
+        );
+      }
     } on Object catch (e, stackTrace) {
       _logger.e(
         'RoutineService: Failed to update routine',

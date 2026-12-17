@@ -81,6 +81,8 @@ class IconUtils {
   static const IconData eyeOff = Icons.visibility_off;
   static const IconData userAdd = Icons.person_add;
   static const IconData userCheck = Icons.person_add_disabled;
+  static const IconData people = Icons.people_outline;
+  static const IconData notifications = Icons.notifications_outlined;
 
   static const IconData body = Icons.accessibility_new;
   static const IconData weightScale = Icons.scale_outlined;

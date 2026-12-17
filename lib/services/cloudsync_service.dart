@@ -398,6 +398,9 @@ class CloudSyncService with WidgetsBindingObserver {
   String get providerName => isIOSICloud ? 'iCloud' : 'Google Drive';
 
   /// Single central gate for all automatic background sync operations.
+  /// Whether automatic Cloud Sync is actively enabled for this Supporter.
+  bool get isCloudSyncActive => _canAutoSync;
+
   bool get _canAutoSync =>
       isPlatformSupported &&
       _provider != null &&
@@ -627,7 +630,10 @@ class CloudSyncService with WidgetsBindingObserver {
   ///   device is currently offline.
   /// - Completely silent / zero network activity for free users or when Cloud
   ///   Sync is disabled.
-  Future<void> markLocalDataUpdated({bool syncImmediately = false}) async {
+  Future<void> markLocalDataUpdated({
+    bool syncImmediately = false,
+    bool notifyIfOffline = true,
+  }) async {
     if (!isPlatformSupported || _isApplyingCloudRestore) return;
 
     _localUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -638,7 +644,7 @@ class CloudSyncService with WidgetsBindingObserver {
 
     _debounceTimer?.cancel();
     if (syncImmediately) {
-      await syncNow(notifyIfOffline: true);
+      await syncNow(notifyIfOffline: notifyIfOffline);
     } else if (sIsConnected.value) {
       _debounceTimer = Timer(_pushDebounce, () {
         unawaited(syncNow());

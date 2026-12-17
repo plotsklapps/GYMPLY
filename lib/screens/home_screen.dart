@@ -17,6 +17,7 @@ import 'package:gymply/screens/workout_screen.dart';
 import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/navigation_service.dart';
+import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/totaltimer_service.dart';
 import 'package:gymply/signals/activeworkout_signal.dart';
@@ -174,12 +175,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   static const double _minSidebarWidth = 240;
   static const double _maxSidebarWidth = 360;
 
-  TabBar _buildTabBar({required bool showFeed}) {
+  TabBar _buildTabBar(
+    ThemeData theme, {
+    required bool showFeed,
+    required bool hasUnreadActivity,
+  }) {
     return TabBar(
       controller: _tabController,
       labelPadding: EdgeInsets.zero,
       tabs: <Widget>[
-        if (showFeed) const Tab(icon: Icon(IconUtils.feed, size: 20)),
+        if (showFeed)
+          Tab(
+            icon: Badge(
+              isLabelVisible: hasUnreadActivity,
+              backgroundColor: theme.colorScheme.secondary,
+              child: const Icon(IconUtils.feed, size: 20),
+            ),
+          ),
         const Tab(icon: Icon(IconUtils.trendUp, size: 20)),
         const Tab(icon: Icon(IconUtils.dumbbell, size: 20)),
         const Tab(icon: Icon(IconUtils.edit, size: 20)),
@@ -317,6 +329,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     BuildContext context,
     ThemeData theme, {
     required bool showFeed,
+    required bool hasUnreadActivity,
     required bool isSyncSpinnerVisible,
   }) {
     return Scaffold(
@@ -328,7 +341,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(32),
-          child: _buildTabBar(showFeed: showFeed),
+          child: _buildTabBar(
+            theme,
+            showFeed: showFeed,
+            hasUnreadActivity: hasUnreadActivity,
+          ),
         ),
       ),
       body: _buildTabBarView(showFeed: showFeed),
@@ -344,6 +361,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     BuildContext context,
     ThemeData theme, {
     required bool showFeed,
+    required bool hasUnreadActivity,
     required bool isSyncSpinnerVisible,
     required double maxWidth,
   }) {
@@ -405,7 +423,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     color:
                         theme.appBarTheme.backgroundColor ??
                         theme.colorScheme.surface,
-                    child: _buildTabBar(showFeed: showFeed),
+                    child: _buildTabBar(
+                      theme,
+                      showFeed: showFeed,
+                      hasUnreadActivity: hasUnreadActivity,
+                    ),
                   ),
                 ),
                 body: _buildTabBarView(showFeed: showFeed),
@@ -428,6 +450,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // Read signals directly in build() (not inside LayoutBuilder's deferred
     // builder) so SignalStatefulWidget reliably tracks reactive updates.
     final bool showFeed = cShowFeed.value;
+    final bool hasUnreadActivity =
+        nostrService.sUnreadActivity.value.isNotEmpty;
     final bool isSyncSpinnerVisible = cloudSyncService.sShowSyncSpinner.value;
 
     return PopScope(
@@ -454,6 +478,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               context,
               theme,
               showFeed: showFeed,
+              hasUnreadActivity: hasUnreadActivity,
               isSyncSpinnerVisible: isSyncSpinnerVisible,
               maxWidth: constraints.maxWidth,
             );
@@ -462,6 +487,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             context,
             theme,
             showFeed: showFeed,
+            hasUnreadActivity: hasUnreadActivity,
             isSyncSpinnerVisible: isSyncSpinnerVisible,
           );
         },

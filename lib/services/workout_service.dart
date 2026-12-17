@@ -7,6 +7,7 @@ import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/cloudsync_service.dart';
+import 'package:gymply/services/connectivity_service.dart';
 import 'package:gymply/services/hive_service.dart';
 import 'package:gymply/services/settings_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
@@ -211,15 +212,37 @@ class WorkoutService {
         'WorkoutService: Workout saved ${sWorkoutHistory.value.length}',
       );
 
-      // Show toast to user.
-      ToastService.showSuccess(
-        title: 'Workout saved',
-        subtitle: 'Your workout data has been securely stored to your device.',
-      );
+      // Show a single clear confirmation toast: combined with Cloud Sync for
+      // Supporters with active sync, or simple local save otherwise.
+      if (cloudSyncService.isCloudSyncActive) {
+        final String provider = cloudSyncService.providerName;
+        if (sIsOnline.value) {
+          ToastService.showSuccess(
+            title: 'Workout saved & synced',
+            subtitle: 'Saved to your device and syncing to $provider.',
+          );
+        } else {
+          ToastService.showSuccess(
+            title: 'Workout saved',
+            subtitle:
+                'Saved to your device. Will sync to $provider when online.',
+          );
+        }
+      } else {
+        ToastService.showSuccess(
+          title: 'Workout saved',
+          subtitle: 'Your workout has been securely stored to your device.',
+        );
+      }
 
-      // Immediately sync (or show offline reminder) for active Supporters with
-      // Cloud Sync enabled; completely ignored for free users.
-      unawaited(cloudSyncService.markLocalDataUpdated(syncImmediately: true));
+      // Immediately sync in background for Supporters without firing a
+      // second offline/sync toast.
+      unawaited(
+        cloudSyncService.markLocalDataUpdated(
+          syncImmediately: true,
+          notifyIfOffline: false,
+        ),
+      );
     } on Object catch (e, stackTrace) {
       _logger.e(
         'WorkoutService: Failed to finish workout',

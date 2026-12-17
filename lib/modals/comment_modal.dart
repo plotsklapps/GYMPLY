@@ -1,10 +1,11 @@
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gymply/modals/reportcontent_modal.dart';
+import 'package:gymply/models/nostractivity_model.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/nostr_service.dart';
-import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/bicepslike_icon.dart';
+import 'package:gymply/widgets/nostravatar_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ndk/ndk.dart';
 import 'package:signals/signals_flutter.dart';
@@ -14,12 +15,18 @@ class CommentModal extends SignalStatefulWidget {
     required this.event,
     required this.imageUrl,
     required this.authorMetadata,
+    this.initialReplyToId,
+    this.initialReplyToName,
+    this.initialReplyToPubKey,
     super.key,
   });
 
   final Nip01Event event;
   final String imageUrl;
   final Metadata? authorMetadata;
+  final String? initialReplyToId;
+  final String? initialReplyToName;
+  final String? initialReplyToPubKey;
 
   @override
   State<CommentModal> createState() {
@@ -38,7 +45,17 @@ class _CommentModalState extends State<CommentModal> {
   @override
   void initState() {
     super.initState();
+    _replyToId = widget.initialReplyToId;
+    _replyToName = widget.initialReplyToName;
+    _replyToPubKey = widget.initialReplyToPubKey;
     nostrService.startCommentSubscription(widget.event.id);
+    if (_replyToId != null && nostrService.sNsec.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
@@ -91,9 +108,14 @@ class _CommentModalState extends State<CommentModal> {
     final Map<String, Set<String>> reactionsMap =
         nostrService.sFeedReactions.value;
 
-    final String? myNpub = nostrService.sNpub.value;
-    final String myPubKey = myNpub != null ? Nip19.decode(myNpub) : '';
-    final bool isWorkoutAuthor = widget.event.pubKey == myPubKey;
+    final bool hasNsec = nostrService.sNsec.value;
+    final String myPubKey = nostrService.currentPubkeyHex;
+    final List<ThreadedComment> threadedComments =
+        NostrFeedHelper.orderThreadedComments(
+          comments,
+          rootWorkoutId: widget.event.id,
+          rootAuthorPubkey: widget.event.pubKey,
+        );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -127,24 +149,7 @@ class _CommentModalState extends State<CommentModal> {
               // Mini Workout Header
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  backgroundImage:
-                      isValidHttpUrl(widget.authorMetadata?.picture)
-                      ? NetworkImage(widget.authorMetadata!.picture!)
-                      : null,
-                  child: isValidHttpUrl(widget.authorMetadata?.picture)
-                      ? null
-                      : SvgPicture.asset(
-                          'assets/icons/gymplyIcon.svg',
-                          width: 40,
-                          height: 40,
-                          colorFilter: ColorFilter.mode(
-                            theme.colorScheme.secondary,
-                            BlendMode.srcIn,
-                          ),
-                        ),
-                ),
+                leading: NostrAvatar(avatarUrl: widget.authorMetadata?.picture),
                 title: Text(
                   widget.authorMetadata?.name ?? 'Workout Poster',
                   style: theme.textTheme.bodyLarge,
@@ -174,145 +179,190 @@ class _CommentModalState extends State<CommentModal> {
                   ),
                 ),
 
-              // Comments List.
-              ...comments.map((Nip01Event comment) {
+              // Comments List (grouped with replies directly under their
+              // parent comment so conversations stay crystal clear).
+              ...threadedComments.map((ThreadedComment threaded) {
+                final Nip01Event comment = threaded.event;
                 final Metadata? meta = metadataMap[comment.pubKey];
-                final String commenterName =
-                    meta?.name ?? 'User ${comment.pubKey.substring(0, 8)}';
+                final String commenterName = NostrFeedHelper.displayName(
+                  comment.pubKey,
+                  metadata: meta,
+                );
                 final bool isCommentAuthor = comment.pubKey == myPubKey;
+                final bool canReply = hasNsec && !isCommentAuthor;
+                final bool isSelectedTarget = _replyToId == comment.id;
                 final Set<String>? reactions = reactionsMap[comment.id];
+                final bool isReply = threaded.isReply;
+                final String? replyTargetPubkey = threaded.replyToPubkey;
+                final String? replyTargetName = replyTargetPubkey == null
+                    ? null
+                    : NostrFeedHelper.displayName(
+                        replyTargetPubkey,
+                        metadata: metadataMap[replyTargetPubkey],
+                      );
 
-                // Check if comment is a reply.
-                // Reply is any comment that tags another event as 'reply'.
-                // Only indent ONCE for all replies to keep it readable.
-                final bool isReply = comment.tags.any((List<String> t) {
-                  return t.length >= 4 && t[0] == 'e' && t[3] == 'reply';
-                });
-
-                return InkWell(
-                  onTap: isWorkoutAuthor
-                      ? () {
-                          setState(() {
-                            _replyToId = comment.id;
-                            _replyToName = commenterName;
-                            _replyToPubKey = comment.pubKey;
-                          });
-                          _focusNode.requestFocus();
-                        }
-                      : null,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: 4,
-                      bottom: 4,
-                      left: isReply ? 24 : 0,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (isReply)
-                          Container(
-                            width: 2,
-                            height: 32,
-                            margin: const EdgeInsets.only(right: 12),
-                            color: theme.colorScheme.outlineVariant,
+                return Container(
+                  decoration: isSelectedTarget
+                      ? BoxDecoration(
+                          color: theme.colorScheme.secondary.withValues(
+                            alpha: 0.12,
                           ),
-                        CircleAvatar(
-                          radius: 14,
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHighest,
-                          backgroundImage: isValidHttpUrl(meta?.picture)
-                              ? NetworkImage(meta!.picture!)
-                              : null,
-                          child: isValidHttpUrl(meta?.picture)
-                              ? null
-                              : SvgPicture.asset(
-                                  'assets/icons/gymplyIcon.svg',
-                                  width: 28,
-                                  height: 28,
-                                  colorFilter: ColorFilter.mode(
-                                    theme.colorScheme.secondary,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: <Widget>[
-                                  Row(
-                                    children: <Widget>[
-                                      Text(
-                                        commenterName,
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
+                          borderRadius: BorderRadius.circular(8),
+                        )
+                      : null,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: canReply
+                        ? () {
+                            setState(() {
+                              _replyToId = comment.id;
+                              _replyToName = commenterName;
+                              _replyToPubKey = comment.pubKey;
+                            });
+                            _focusNode.requestFocus();
+                          }
+                        : null,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        isReply ? 24 : 4,
+                        6,
+                        4,
+                        6,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          if (isReply)
+                            Container(
+                              width: 2,
+                              height: 40,
+                              margin: const EdgeInsets.only(right: 12, top: 2),
+                              color: theme.colorScheme.secondary.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                          NostrAvatar(avatarUrl: meta?.picture, radius: 14),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: <Widget>[
+                                    Flexible(
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              commenterName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
                                             ),
+                                          ),
+                                          if (comment.pubKey ==
+                                              widget.event.pubKey)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                left: 4,
+                                              ),
+                                              child: Text(
+                                                '• AUTHOR',
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: theme
+                                                          .colorScheme
+                                                          .primary,
+                                                    ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                      if (comment.pubKey == widget.event.pubKey)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 4,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      comment.createdAt.formatWorkoutDate(),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.primary,
                                           ),
-                                          child: Text(
-                                            '• AUTHOR',
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.primary,
-                                                ),
+                                    ),
+                                  ],
+                                ),
+                                if (isReply && replyTargetName != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 2,
+                                      bottom: 2,
+                                    ),
+                                    child: Text(
+                                      '↳ Replying to @$replyTargetName',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.secondary,
+                                            fontWeight: FontWeight.bold,
                                           ),
+                                    ),
+                                  ),
+                                Text(
+                                  comment.content,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                Row(
+                                  children: <Widget>[
+                                    // Delete ONLY possible if comment Author.
+                                    if (isCommentAuthor)
+                                      IconButton(
+                                        onPressed: () async {
+                                          await nostrService.deleteComment(
+                                            comment.id,
+                                            widget.event.id,
+                                          );
+                                        },
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        icon: Icon(
+                                          IconUtils.delete,
+                                          color: theme.colorScheme.error,
+                                          size: 14,
                                         ),
-                                    ],
-                                  ),
-                                  Text(
-                                    comment.createdAt.formatWorkoutDate(),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                comment.content,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              Row(
-                                children: <Widget>[
-                                  // Delete ONLY possible if comment Author.
-                                  if (isCommentAuthor)
-                                    IconButton(
-                                      onPressed: () async {
-                                        await nostrService.deleteComment(
-                                          comment.id,
-                                          widget.event.id,
-                                        );
-                                      },
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                      icon: Icon(
-                                        IconUtils.delete,
-                                        color: theme.colorScheme.error,
-                                        size: 14,
                                       ),
-                                    ),
-                                  // Reply ONLY possible if workout Author.
-                                  if (isWorkoutAuthor)
-                                    IconButton(
-                                      onPressed: () {
-                                        setState(() {
-                                          _replyToId = comment.id;
-                                          _replyToName = commenterName;
-                                          _replyToPubKey = comment.pubKey;
-                                        });
-                                        _focusNode.requestFocus();
-                                      },
-                                      icon: const Icon(IconUtils.message),
-                                    ),
+                                    // Reply to this specific comment.
+                                    if (canReply)
+                                      TextButton.icon(
+                                        onPressed: () {
+                                          setState(() {
+                                            _replyToId = comment.id;
+                                            _replyToName = commenterName;
+                                            _replyToPubKey = comment.pubKey;
+                                          });
+                                          _focusNode.requestFocus();
+                                        },
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 0,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        icon: const Icon(
+                                          IconUtils.message,
+                                          size: 14,
+                                        ),
+                                        label: const Text('Reply'),
+                                      ),
                                   // Like possible for everyone.
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -321,20 +371,18 @@ class _CommentModalState extends State<CommentModal> {
                                         onPressed: () async {
                                           await nostrService.sendLike(
                                             comment.id,
+                                            targetPubkey: comment.pubKey,
                                             rootId: widget.event.id,
                                           );
                                         },
                                         padding: EdgeInsets.zero,
                                         constraints: const BoxConstraints(),
-                                        icon:
-                                            reactions?.contains(myPubKey) ??
-                                                false
-                                            ? const Icon(IconUtils.heart)
-                                            : Icon(
-                                                IconUtils.like,
-                                                color:
-                                                    theme.colorScheme.secondary,
-                                              ),
+                                        icon: BicepsLikeIcon(
+                                          isLiked:
+                                              reactions?.contains(myPubKey) ??
+                                              false,
+                                          size: 18,
+                                        ),
                                       ),
                                       if (reactions?.isNotEmpty ?? false)
                                         Padding(
@@ -448,7 +496,8 @@ class _CommentModalState extends State<CommentModal> {
                       ],
                     ),
                   ),
-                );
+                ),
+              );
               }),
             ],
           ),
@@ -457,81 +506,100 @@ class _CommentModalState extends State<CommentModal> {
         const Divider(),
 
         // --- FIXED FOOTER ---
-        if (_replyToName != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            color: theme.colorScheme.surfaceContainerHighest,
-            child: Row(
-              children: <Widget>[
-                Text(
-                  'Replying to @$_replyToName',
-                  style: theme.textTheme.labelSmall,
-                ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _replyToId = null;
-                      _replyToName = null;
-                      _replyToPubKey = null;
-                    });
-                  },
-                  child: const Icon(IconUtils.reset),
-                ),
-              ],
-            ),
-          ),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focusNode,
-                maxLength: 140,
-                style: theme.textTheme.bodyMedium,
-                decoration: const InputDecoration(
-                  hintText: 'Flex your thoughts...',
-                  border: InputBorder.none,
-                  // Custom counter.
-                  counterText: '',
-                ),
-                onChanged: (String value) {
-                  setState(() {});
-                },
+        if (hasNsec) ...<Widget>[
+          if (_replyToName != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.secondary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    IconUtils.message,
+                    size: 14,
+                    color: theme.colorScheme.secondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Replying to @$_replyToName',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.secondary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _replyToId = null;
+                        _replyToName = null;
+                        _replyToPubKey = null;
+                      });
+                    },
+                    child: const Icon(IconUtils.reset, size: 18),
+                  ),
+                ],
               ),
             ),
-            Column(
-              children: <Widget>[
-                Text(
-                  '${_controller.text.length}/140',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: _controller.text.length >= 140
-                        ? Colors.red
-                        : Colors.grey,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  maxLength: 140,
+                  style: theme.textTheme.bodyMedium,
+                  decoration: InputDecoration(
+                    hintText: _replyToName != null
+                        ? 'Reply to @$_replyToName...'
+                        : 'Flex your thoughts...',
+                    border: InputBorder.none,
+                    // Custom counter.
+                    counterText: '',
                   ),
+                  onChanged: (String value) {
+                    setState(() {});
+                  },
                 ),
-                IconButton(
-                  onPressed: _controller.text.trim().isEmpty || _isSending
-                      ? null
-                      : _sendComment,
-                  icon: // Prevent spamming send button.
-                  _isSending
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(),
-                        )
-                      : Icon(
-                          IconUtils.send,
-                          color: _controller.text.trim().isEmpty
-                              ? Colors.grey
-                              : theme.colorScheme.primary,
-                        ),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              Column(
+                children: <Widget>[
+                  Text(
+                    '${_controller.text.length}/140',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: _controller.text.length >= 140
+                          ? Colors.red
+                          : Colors.grey,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _controller.text.trim().isEmpty || _isSending
+                        ? null
+                        : _sendComment,
+                    icon: // Prevent spamming send button.
+                    _isSending
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(),
+                          )
+                        : Icon(
+                            IconUtils.send,
+                            color: _controller.text.trim().isEmpty
+                                ? Colors.grey
+                                : theme.colorScheme.primary,
+                          ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
