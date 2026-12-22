@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.8+111] - 2026-12-22
+- **Foldable Device Support (iPhone Duo, Samsung Galaxy Z Fold 8 & Pixel Fold):**
+  - **Passport Cover-Screen Right Sidebar:** Closed wide-format foldables (iPhone Duo, Samsung Galaxy Z Fold 8) automatically relocate the bottom bar into a persistent vertical right-hand action rail (`GYMPLY.` rotated vertically + `Menu → Stop → Add` at bottom right, clearing corner camera cutouts) with a nested left-pane navigator so every screen, modal bottom sheet, and dialog stays beside the sidebar (while `OnboardingScreen` remains full-width).
+  - **Edge-to-Edge Unfolded Tablet Layout:** Enabled dynamic resizing and landscape orientations in `ios/Runner/Info.plist` (`UIRequiresFullScreen = false`) and live Android orientation switching via `DisplayService` so unfolded foldables (`width >= 600dp`) open straight into the split-pane tablet layout without letterboxing, with centered modal bottom sheets across continuous OLED displays.
+  - **Compact Cover-Screen Overflow Fixes:** Made `ExerciseScreen` (`SupersetCardDeck`), `StepperControls`, `StrengthSetCard`, `TimedExercisePanel` (Cardio & Stretch), `TimedSetTile`, `StatisticsScreen` heatmap, and compact `AppBar` timers responsive down to Display-Zoomed passport widths with zero `RenderFlex` overflows.
+- **Physics-Based Animations (`motor`) & Maximum Haptics:**
+  - **Animated Set Insertion:** Added `AnimatedSetList` powered by `motor`'s snappy spring physics so newly logged Strength, Cardio, and Stretch sets slide smoothly in from the top while pushing previous sets downward (never replaying on screen open or superset switching).
+  - **Replaced `flutter_animate` with `motor`:** Migrated all summary modal staggered entrances (`WeeklySummaryModal`, `MonthlySummaryModal`, `YearlySummaryModal`) to `MotionEntrance` and removed `flutter_animate` / `flutter_shaders`.
+  - **Unified Heavy Haptics (`HapticService`):** Standardized every FAB, stepper, timer, card flip, calculator key, and `ADD SET` trigger to maximum crisp platform haptic strength (`LONG_PRESS` on Android, `UIImpactFeedbackStyle.heavy` on iOS).
+- **Bug Fixes, Performance & Refactoring:**
+  - **Nostr Profile Names Regression Fix:** Added fast profile indexer fallbacks (`purplepag.es`, `user.kindpag.es`, `indexer.coracle.social`) for `kind 0` metadata lookups and profile/relay-list publishing so user display names resolve reliably across relays, and fixed a feed-subscription async race on live fold/unfold transitions.
+  - **Quarterly Heatmap Alignment Fix:** Aligned 5-week and 6-week months cleanly along the top edge (`CrossAxisAlignment.start`) and rendered `Oct '26` as a single `Text.rich` span so the year suffix sits on the exact same baseline across all fonts.
+  - **Debounced Live Auto-Save:** Debounced `WorkoutService`'s local Hive auto-save by `350ms` (with safe cancellation on `finishWorkout` and `deleteWorkout`) so rapid weight/rep taps coalesce into a single local write and `sWorkoutHistory` update.
+  - **DRY UI Consolidation & Tests:** Extracted `DisplayService`, `HomeActionBar`, `StepperControls`, `TimedExercisePanel`, and `TimedSetTile` (removing 4 duplicate exercise widget files) and expanded the automated test suite to 47 passing tests (`dart analyze` clean).
+
 ## [0.1.6+109] - 2026-12-17
 - **Nostr Following & Prioritized Feed (NIP-02 `kind 3`):**
   - **Lossless Follow / Unfollow:** Added safe fetch-and-merge NIP-02 contact list updates in `NostrService` that preserve all existing contacts, relay hints, petnames, non-`p` tags, and `content` (with automatic optimistic rollback if relay broadcasting fails). Blocking a user also silently unfollows them when signed in with `nsec`.

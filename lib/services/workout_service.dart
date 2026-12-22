@@ -38,6 +38,36 @@ class WorkoutService {
   late Box<Workout> _workoutBox;
   bool _isInitialized = false;
   EffectCleanup? _autoSaveEffect;
+  Timer? _autoSaveDebounceTimer;
+
+  // Coalesce rapid consecutive mutations (e.g. tapping weight/rep +/- FABs)
+  // into a single local Hive write and sWorkoutHistory refresh.
+  static const Duration _autoSaveDebounce = Duration(milliseconds: 350);
+
+  /// Cancels any pending debounced live-workout auto-save (used during
+  /// explicit save/delete/re-init so stale writes never race or overwrite).
+  void _cancelPendingAutoSave() {
+    _autoSaveDebounceTimer?.cancel();
+    _autoSaveDebounceTimer = null;
+  }
+
+  Future<void> _persistLiveWorkout(Workout workout) async {
+    if (!_workoutBox.isOpen) return;
+
+    // Store to Hive history.
+    await _workoutBox.put(workout.dateKey, workout);
+
+    // Box may close during shutdown/restore while the write was in flight.
+    if (!_workoutBox.isOpen) return;
+
+    // Update history Signal so Statistics reflects changes.
+    sWorkoutHistory.value = _workoutBox.values.toList();
+
+    // Log success.
+    _logger.i(
+      'WorkoutService: Auto-saved live workout for ${workout.dateKey}',
+    );
+  }
 
   /// Loads workout history from Hive, initializes today's active workout, and
   /// registers the reactive auto-save listener for live sessions.
@@ -73,33 +103,27 @@ class WorkoutService {
 
     // Dispose any previous auto-save listener before registering a new one
     // (init() is called again after local or cloud backup restores).
+    _cancelPendingAutoSave();
     _autoSaveEffect?.call();
 
-    // Auto-save active live workout whenever it changes.
-    _autoSaveEffect = effect(() async {
-      // Create Workout Object.
+    // Auto-save active live workout whenever it changes (debounced so rapid
+    // weight/rep taps coalesce into one local Hive write & history broadcast).
+    _autoSaveEffect = effect(() {
       final Workout workout = sActiveWorkout.value;
 
       // Only auto-save to history (_workoutBox) if it is a REAL live
       // workout session (NOT a routine template).
-      if (!workout.isRoutine &&
-          (workout.exercises.isNotEmpty || workout.totalDuration > 0)) {
-        if (!_workoutBox.isOpen) return;
-
-        // Store to Hive history.
-        await _workoutBox.put(workout.dateKey, workout);
-
-        // Box may close during shutdown/restore while the write was in flight.
-        if (!_workoutBox.isOpen) return;
-
-        // Update history Signal so Statistics reflects changes.
-        sWorkoutHistory.value = _workoutBox.values.toList();
-
-        // Log success.
-        _logger.i(
-          'WorkoutService: Auto-saved live workout for ${workout.dateKey}',
-        );
+      if (workout.isRoutine ||
+          (workout.exercises.isEmpty && workout.totalDuration <= 0)) {
+        _cancelPendingAutoSave();
+        return;
       }
+
+      _cancelPendingAutoSave();
+      _autoSaveDebounceTimer = Timer(_autoSaveDebounce, () {
+        _autoSaveDebounceTimer = null;
+        unawaited(_persistLiveWorkout(workout));
+      });
     });
   }
 
@@ -195,8 +219,10 @@ class WorkoutService {
         imagePaths: imagePaths,
       );
 
-      // Update the active workout signal so state is preserved.
+      // Update the active workout signal so state is preserved, then cancel
+      // the debounced auto-save because we persist the final state immediately.
       sActiveWorkout.value = finalWorkout;
+      _cancelPendingAutoSave();
 
       // Explicitly save FINAL state to Hive.
       await _workoutBox.put(finalWorkout.dateKey, finalWorkout);
@@ -260,6 +286,9 @@ class WorkoutService {
   /// resets the active workout screen if that session was currently loaded.
   Future<void> deleteWorkout(String dateKey) async {
     try {
+      // Cancel any queued auto-save so it cannot resurrect the deleted entry.
+      _cancelPendingAutoSave();
+
       // Remove from Hive.
       await _workoutBox.delete(dateKey);
 
