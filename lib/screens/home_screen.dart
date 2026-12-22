@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:gymply/modals/menu_modal.dart';
 import 'package:gymply/modals/quitgymply_modal.dart';
-import 'package:gymply/modals/saveworkout_modal.dart';
-import 'package:gymply/modals/searchmodal/search_modal.dart';
-import 'package:gymply/modals/startworkout_modal.dart';
 import 'package:gymply/modals/weeklysummary_modal.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/screens/exercisescreen/exercise_screen.dart';
@@ -15,15 +12,15 @@ import 'package:gymply/screens/feedscreen/feed_screen.dart';
 import 'package:gymply/screens/statisticsscreen/statistics_screen.dart';
 import 'package:gymply/screens/workout_screen.dart';
 import 'package:gymply/services/cloudsync_service.dart';
+import 'package:gymply/services/display_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/navigation_service.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/services/settings_service.dart';
-import 'package:gymply/services/totaltimer_service.dart';
-import 'package:gymply/signals/activeworkout_signal.dart';
 import 'package:gymply/signals/workouthistory_signal.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/homeaction_bar.dart';
 import 'package:gymply/widgets/resttimer_widget.dart';
 import 'package:gymply/widgets/totaltimer_widget.dart';
 import 'package:intl/intl.dart';
@@ -31,12 +28,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
 /// Primary app shell hosting the workout timers, tabbed content screens
-/// (Feed, Statistics, Workout, Exercises), and bottom action bar.
+/// (Feed, Statistics, Workout, Exercises), and action bar.
 ///
-/// Automatically switches between a compact phone layout and a split-pane
-/// tablet/foldable/desktop layout at 600dp width (covering unfolded book-style
-/// foldables such as iPhone Duo at 669pt and Samsung Fold 8 at 924dp in both
-/// portrait and landscape orientations).
+/// Automatically adapts across three screen classes:
+/// - Standard slab phones: classic bottom action bar.
+/// - Closed "passport" foldables (iPhone Duo, Samsung Galaxy Z Fold 8):
+///   vertical right-hand action rail replacing the bottom bar.
+/// - Unfolded foldables, tablets, and desktop/PWA (`width >= 600dp`):
+///   split-pane layout in both portrait and landscape orientations.
 class HomeScreen extends SignalStatefulWidget {
   /// Creates the main [HomeScreen].
   const HomeScreen({super.key});
@@ -51,6 +50,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late TabController _tabController;
   late EffectCleanup _tabSubscription;
   late EffectCleanup _feedToggleSubscription;
+
+  // Nested Navigator hosted inside the left content pane of passport-style
+  // foldable cover screens so every modal bottom sheet, dialog, and pushed
+  // screen opens strictly beside the always-visible right sidebar.
+  final GlobalKey<NavigatorState> _passportNavigatorKey =
+      GlobalKey<NavigatorState>();
+  BuildContext? _passportRouteContext;
+
+  /// Returns the nested passport content context when active and mounted,
+  /// falling back to [fallbackContext] on standard phone & tablet layouts.
+  BuildContext _activeModalContext(BuildContext fallbackContext) {
+    final BuildContext? nestedContext = _passportRouteContext;
+    if (nestedContext != null && nestedContext.mounted) {
+      return nestedContext;
+    }
+    return fallbackContext;
+  }
+
+  /// Dismisses any currently open modal sheet/dialog inside the passport
+  /// nested navigator before launching another sidebar action so sheets
+  /// never stack on top of each other.
+  BuildContext _prepareSidebarModalContext(BuildContext fallbackContext) {
+    final NavigatorState? nestedNav = _passportNavigatorKey.currentState;
+    if (nestedNav != null) {
+      nestedNav.popUntil((Route<dynamic> route) => route is! PopupRoute);
+    }
+    return _activeModalContext(fallbackContext);
+  }
 
   @override
   void initState() {
@@ -135,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (mounted) {
           await ModalService.showModal(
-            context: context,
+            context: _activeModalContext(context),
             child: WeeklySummaryModal(
               startDate: prevWeekMonday,
               endDate: prevWeekSunday,
@@ -173,10 +200,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  // Width threshold (dp/pt) separating compact phone/cover screens (<= 480dp)
-  // from unfolded small foldables (iPhone Duo 669pt, Z Fold 673–924dp),
-  // tablets (iPad Mini 744pt+), and desktop/PWA windows.
-  static const double _tabletBreakpoint = 600;
   static const double _minSidebarWidth = 216;
   static const double _maxSidebarWidth = 360;
 
@@ -216,154 +239,127 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  BottomAppBar _buildBottomAppBar(
-    BuildContext context,
+  AppBar _buildCompactAppBar(
     ThemeData theme, {
-    required bool isSyncSpinnerVisible,
+    required bool showFeed,
+    required bool hasUnreadActivity,
   }) {
-    return BottomAppBar(
-      child: Row(
+    return AppBar(
+      toolbarHeight: 160,
+      title: const Row(
         children: <Widget>[
-          FloatingActionButton(
-            heroTag: 'menuFAB',
-            elevation: 0,
-            onPressed: () async {
-              // Give a little bzzz.
-              await HapticFeedback.mediumImpact();
-
-              if (context.mounted) {
-                // Open menu modal.
-                await ModalService.showModal(
-                  context: context,
-                  child: const MenuModal(),
-                );
-              }
-            },
-            child: const Icon(IconUtils.chevronUp),
-          ),
-          const Spacer(),
-          Text(
-            'GYMPLY.',
-            style: theme.textTheme.displaySmall?.copyWith(
-              color: theme.colorScheme.secondary,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const Spacer(),
-          FloatingActionButton(
-            heroTag: 'saveFAB',
-            elevation: 0,
-            onPressed: () async {
-              // Give a bigger bzzz.
-              await HapticFeedback.mediumImpact();
-
-              if (context.mounted) {
-                await ModalService.showModal(
-                  context: context,
-                  child: const SaveWorkoutModal(),
-                );
-              }
-            },
-            // Swap the stop icon for a subtle 1-second circular spinner during
-            // background Cloud Sync transfers without blocking tap interaction.
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: isSyncSpinnerVisible
-                  ? SizedBox(
-                      key: const ValueKey<String>('syncSpinner'),
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: theme.colorScheme.onPrimaryContainer,
-                        backgroundColor: Colors.transparent,
-                      ),
-                    )
-                  : const Icon(
-                      IconUtils.stop,
-                      key: ValueKey<String>('stopIcon'),
-                    ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          FloatingActionButton(
-            heroTag: 'newFAB',
-            elevation: 0,
-            onPressed: () async {
-              // Give a little bzzz.
-              await HapticFeedback.mediumImpact();
-
-              if (context.mounted) {
-                final bool isTimerRunning = TotalTimer.sTotalTimerRunning.value;
-                final Workout active = sActiveWorkout.value;
-                final bool hasExercises = active.exercises.isNotEmpty;
-
-                if (isTimerRunning || hasExercises || active.isRoutine) {
-                  // Live session or active workout in progress: search
-                  // and add exercises directly.
-                  await showModalBottomSheet<void>(
-                    context: context,
-                    showDragHandle: true,
-                    isScrollControlled: true,
-                    constraints: const BoxConstraints(
-                      maxWidth: ModalService.maxModalWidth,
-                    ),
-                    builder: (BuildContext context) {
-                      return const SearchModal();
-                    },
-                  );
-                } else {
-                  // Stopped session & empty state: open 2-choice entry
-                  // modal!
-                  await ModalService.showModal(
-                    context: context,
-                    child: const StartWorkoutModal(),
-                  );
-                }
-              }
-            },
-            child: const Icon(IconUtils.add),
-          ),
+          Expanded(child: TotalTimerWidget()),
+          SizedBox(width: 8),
+          Expanded(child: RestTimerWidget()),
         ],
+      ),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(32),
+        child: _buildTabBar(
+          theme,
+          showFeed: showFeed,
+          hasUnreadActivity: hasUnreadActivity,
+        ),
       ),
     );
   }
 
   Widget _buildPhoneScaffold(
-    BuildContext context,
     ThemeData theme, {
     required bool showFeed,
     required bool hasUnreadActivity,
     required bool isSyncSpinnerVisible,
   }) {
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 160,
-        title: const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: <Widget>[TotalTimerWidget(), RestTimerWidget()],
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(32),
-          child: _buildTabBar(
-            theme,
-            showFeed: showFeed,
-            hasUnreadActivity: hasUnreadActivity,
-          ),
-        ),
+      appBar: _buildCompactAppBar(
+        theme,
+        showFeed: showFeed,
+        hasUnreadActivity: hasUnreadActivity,
       ),
       body: _buildTabBarView(showFeed: showFeed),
-      bottomNavigationBar: _buildBottomAppBar(
-        context,
-        theme,
+      bottomNavigationBar: HomeActionBar(
+        axis: Axis.horizontal,
         isSyncSpinnerVisible: isSyncSpinnerVisible,
       ),
     );
   }
 
-  Widget _buildTabletScaffold(
+  Widget _buildPassportCoverScaffold(
     BuildContext context,
+    ThemeData theme, {
+    required bool isSyncSpinnerVisible,
+    required double maxWidth,
+  }) {
+    final MediaQueryData mediaQuery = MediaQuery.of(context);
+    final double railWidth = HomeActionBar.sideRailWidth(
+      theme,
+      mediaQuery.padding,
+    );
+    final double contentWidth = math.max(0, maxWidth - railWidth);
+
+    return Scaffold(
+      body: Row(
+        children: <Widget>[
+          // Shrunk left viewport hosting its own nested Navigator so every
+          // screen, modal bottom sheet, and dialog opens cleanly inside this
+          // area while keeping the right sidebar permanently visible.
+          Expanded(
+            child: MediaQuery(
+              data: mediaQuery.copyWith(
+                size: Size(contentWidth, mediaQuery.size.height),
+                padding: mediaQuery.padding.copyWith(right: 0),
+                viewPadding: mediaQuery.viewPadding.copyWith(right: 0),
+              ),
+              child: ClipRect(
+                child: Navigator(
+                  key: _passportNavigatorKey,
+                  onGenerateRoute: (RouteSettings settings) {
+                    return MaterialPageRoute<void>(
+                      settings: settings,
+                      builder: (BuildContext routeContext) {
+                        return _PassportHomeContent(
+                          onContextReady: (BuildContext ctx) {
+                            _passportRouteContext = ctx;
+                          },
+                          buildPage:
+                              (
+                                ThemeData activeTheme, {
+                                required bool showFeed,
+                                required bool hasUnreadActivity,
+                              }) {
+                                final bool effectiveShowFeed =
+                                    showFeed && _tabController.length == 4;
+                                return Scaffold(
+                                  appBar: _buildCompactAppBar(
+                                    activeTheme,
+                                    showFeed: effectiveShowFeed,
+                                    hasUnreadActivity: hasUnreadActivity,
+                                  ),
+                                  body: _buildTabBarView(
+                                    showFeed: effectiveShowFeed,
+                                  ),
+                                );
+                              },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+          HomeActionBar(
+            axis: Axis.vertical,
+            isSyncSpinnerVisible: isSyncSpinnerVisible,
+            mediaPadding: mediaQuery.padding,
+            resolveModalContext: _prepareSidebarModalContext,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabletScaffold(
     ThemeData theme, {
     required bool showFeed,
     required bool hasUnreadActivity,
@@ -436,9 +432,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 ),
                 body: _buildTabBarView(showFeed: showFeed),
-                bottomNavigationBar: _buildBottomAppBar(
-                  context,
-                  theme,
+                bottomNavigationBar: HomeActionBar(
+                  axis: Axis.horizontal,
                   isSyncSpinnerVisible: isSyncSpinnerVisible,
                 ),
               ),
@@ -464,8 +459,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       onPopInvokedWithResult: (bool didPop, dynamic result) async {
         if (didPop) return;
 
+        // On passport foldables, pop nested modals/screens first before
+        // prompting to quit the app.
+        final NavigatorState? nestedNav = _passportNavigatorKey.currentState;
+        if (nestedNav != null && nestedNav.canPop()) {
+          nestedNav.pop();
+          return;
+        }
+
         final bool confirm = await ModalService.showModal(
-          context: context,
+          context: _activeModalContext(context),
           child: const QuitGymplyModal(),
         );
 
@@ -475,14 +478,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       },
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          // Trigger split-pane tablet layout whenever available width reaches
-          // 600dp, including unfolded foldables held upright in portrait
-          // (where width >= 600dp even though width < height).
-          final bool useTabletLayout =
-              constraints.maxWidth >= _tabletBreakpoint;
-          if (useTabletLayout) {
+          final EdgeInsets mediaPadding = MediaQuery.paddingOf(context);
+          final Size viewportSize = Size(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          );
+
+          // 1. Unfolded foldables (portrait & landscape >= 600dp), tablets,
+          //    and desktop/PWA windows -> split-pane layout.
+          if (constraints.maxWidth >= DisplayService.tabletBreakpoint) {
             return _buildTabletScaffold(
-              context,
               theme,
               showFeed: showFeed,
               hasUnreadActivity: hasUnreadActivity,
@@ -490,8 +495,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               maxWidth: constraints.maxWidth,
             );
           }
+
+          // 2. Closed "passport" foldable cover screens (iPhone Duo, Samsung
+          //    Galaxy Z Fold 8) -> vertical right-hand action rail.
+          if (DisplayService.isPassportCoverScreen(
+            viewportSize,
+            mediaPadding,
+          )) {
+            return _buildPassportCoverScaffold(
+              context,
+              theme,
+              isSyncSpinnerVisible: isSyncSpinnerVisible,
+              maxWidth: constraints.maxWidth,
+            );
+          }
+
+          // 3. Standard slab phones -> classic bottom-bar phone layout.
           return _buildPhoneScaffold(
-            context,
             theme,
             showFeed: showFeed,
             hasUnreadActivity: hasUnreadActivity,
@@ -499,6 +519,41 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           );
         },
       ),
+    );
+  }
+}
+
+/// Reactive root widget rendered inside the nested passport-cover [Navigator].
+///
+/// Because `Navigator.onGenerateRoute` builds its initial route only once,
+/// wrapping the home tabs in a [SignalWidget] ensures theme, Feed tab
+/// visibility (`cShowFeed`), and unread activity badge (`sUnreadActivity`)
+/// updates rebuild cleanly inside the nested route.
+class _PassportHomeContent extends SignalWidget {
+  const _PassportHomeContent({
+    required this.onContextReady,
+    required this.buildPage,
+  });
+
+  final ValueChanged<BuildContext> onContextReady;
+  final Widget Function(
+    ThemeData theme, {
+    required bool showFeed,
+    required bool hasUnreadActivity,
+  })
+  buildPage;
+
+  @override
+  Widget build(BuildContext context) {
+    onContextReady(context);
+    final ThemeData theme = Theme.of(context);
+    final bool showFeed = cShowFeed.value;
+    final bool hasUnreadActivity =
+        nostrService.sUnreadActivity.value.isNotEmpty;
+    return buildPage(
+      theme,
+      showFeed: showFeed,
+      hasUnreadActivity: hasUnreadActivity,
     );
   }
 }

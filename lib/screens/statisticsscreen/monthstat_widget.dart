@@ -48,29 +48,23 @@ class MonthStat extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      monthName,
-                      style: theme.textTheme.labelLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text.rich(
+                  TextSpan(
+                    style: theme.textTheme.labelLarge,
+                    children: <InlineSpan>[
+                      TextSpan(text: monthName),
+                      if (showYear)
+                        TextSpan(
+                          text: ' $shortYear',
+                          style: TextStyle(color: theme.colorScheme.secondary),
+                        ),
+                    ],
                   ),
-                  if (showYear) ...<Widget>[
-                    const SizedBox(width: 4),
-                    Text(
-                      shortYear,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.secondary,
-                      ),
-                      maxLines: 1,
-                    ),
-                  ],
-                ],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               const SizedBox(height: 4),
               // 7-column Grid for aligned monthly dots (Mon-Sun).

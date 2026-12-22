@@ -1,4 +1,3 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_body_atlas/flutter_body_atlas.dart' as atlas;
 import 'package:gymply/modals/wrapped_modal.dart';
 import 'package:gymply/models/cardio_model.dart';
@@ -13,6 +12,7 @@ import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/signals/workouthistory_signal.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/motion_entrance.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
@@ -314,7 +314,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       ],
                     ),
                   ),
-                ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
+                ).motionEntrance(slideY: 0.1),
 
                 const SizedBox(height: 16),
 
@@ -345,7 +345,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       });
                     },
                   ),
-                ).animate().fadeIn(delay: 50.ms),
+                ).motionEntrance(delay: const Duration(milliseconds: 50)),
 
                 const SizedBox(height: 16),
 
@@ -357,7 +357,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 100.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 100)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -478,7 +478,10 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                         ],
                       ),
                     ),
-                  ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 200),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -489,7 +492,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
                   ),
-                ).animate().fadeIn(delay: 300.ms),
+                ).motionEntrance(delay: const Duration(milliseconds: 300)),
                 const SizedBox(height: 8),
                 Column(
                   children: <Widget>[
@@ -529,7 +532,10 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                         icon: IconUtils.speed,
                       ),
                   ],
-                ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1, end: 0),
+                ).motionEntrance(
+                  delay: const Duration(milliseconds: 400),
+                  slideY: 0.1,
+                ),
 
                 const SizedBox(height: 16),
 
@@ -541,7 +547,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 500.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 500)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -584,7 +590,10 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                         }),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 600.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 600),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -596,7 +605,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 700.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 700)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -639,7 +648,10 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                         }),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 800.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 800),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -651,7 +663,7 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 900.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 900)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -687,7 +699,10 @@ class _MonthlySummaryModalState extends State<MonthlySummaryModal> {
                         }).toList(),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 1000.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 1000),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 

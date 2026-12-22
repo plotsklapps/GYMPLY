@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:gymply/modals/addimage_modal.dart';
 import 'package:gymply/modals/sharetosocials_modal.dart';
 import 'package:gymply/models/cardio_model.dart';
@@ -9,6 +8,7 @@ import 'package:gymply/models/routine_model.dart';
 import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/image_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/routine_service.dart';
@@ -399,7 +399,7 @@ class _SaveWorkoutModalState extends State<SaveWorkoutModal> {
                     Expanded(
                       child: FilledButton(
                         onPressed: () async {
-                          await HapticFeedback.mediumImpact();
+                          HapticService.heavy();
 
                           // Filter out null values for saving.
                           final List<String> imagesToSave = _imageFilenames

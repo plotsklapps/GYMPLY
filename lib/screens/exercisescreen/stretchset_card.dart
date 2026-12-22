@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:gymply/modals/stretchsetstats_modal.dart';
 import 'package:gymply/models/stretch_model.dart';
+import 'package:gymply/screens/exercisescreen/animatedset_list.dart';
+import 'package:gymply/screens/exercisescreen/timedset_tile.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
 import 'package:gymply/services/workout_service.dart';
-import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Scrollable list of logged [StretchSet] tiles for a [StretchExercise].
 class StretchSetCard extends StatelessWidget {
+  /// Creates a [StretchSetCard].
   const StretchSetCard({
     required this.exercise,
     required this.userWeight,
@@ -15,22 +20,31 @@ class StretchSetCard extends StatelessWidget {
     super.key,
   });
 
+  /// Active stretch exercise whose sets are listed.
   final StretchExercise exercise;
+
+  /// User weight in kg for calorie estimation.
   final double userWeight;
+
+  /// User age in years for calorie estimation.
   final int userAge;
+
+  /// User biological sex index for calorie estimation.
   final int userSex;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
     return Expanded(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        itemCount: exercise.sets.length,
-        itemBuilder: (BuildContext context, int index) {
-          final int displayIndex = exercise.sets.length - index;
-          final StretchSet set = exercise.sets.reversed.toList()[index];
+      child: AnimatedSetList<StretchSet>(
+        exerciseId: exercise.id,
+        items: exercise.sets,
+        itemBuilder:
+            (
+              BuildContext context,
+              StretchSet set,
+              int displayIndex,
+              int originalIndex,
+            ) {
           final String stretchTime = set.stretchDuration.inMilliseconds
               .formatHMMSSCC();
           final String restTime = set.restDuration.inSeconds.formatMSS();
@@ -46,107 +60,37 @@ class StretchSetCard extends StatelessWidget {
               ? ' • $setCalories kcal'
               : '';
 
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: Text(displayIndex.toString()),
-              ),
-              title: Text(
-                set.restDuration == Duration.zero
-                    ? set.totalDuration.inMilliseconds.formatHMMSSCC()
-                    : 'STRETCH: $stretchTime REST: $restTime',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Row(
-                children: <Widget>[
-                  Text('$modeLabel$caloriesLabel'),
-                  const SizedBox(width: 8),
-                  // Flame icons for intensity.
-                  ...List<Widget>.generate((set.intensity ?? 1) + 1, (
-                    int index,
-                  ) {
-                    return Icon(
-                      IconUtils.fire,
-                      color: (set.intensity ?? 1) == 2
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.primary,
-                    );
-                  }),
-                ],
-              ),
-              trailing: PopupMenuButton<String>(
-                icon: const Icon(IconUtils.more),
-                onSelected: (String value) async {
-                  if (value == 'deleteSet') {
-                    workoutService.deleteStretchSet(exercise, set);
-                  } else if (value == 'addStats') {
-                    // Logic to retrieve sticky values from exercise or
-                    // fallback to defaults.
-                    final int stickyIntensity =
-                        (set.intensity != null && set.intensity! > 0)
-                        ? set.intensity!
-                        : (exercise.intensityInput ?? 1);
+          return TimedSetTile(
+            displayIndex: displayIndex,
+            title: set.restDuration == Duration.zero
+                ? set.totalDuration.inMilliseconds.formatHMMSSCC()
+                : 'STRETCH: $stretchTime REST: $restTime',
+            subtitleText: '$modeLabel$caloriesLabel',
+            intensity: set.intensity ?? 1,
+            onDelete: () => workoutService.deleteStretchSet(exercise, set),
+            onAddStats: () {
+              // Retrieve previous input for faster logging.
+              final int stickyIntensity =
+                  (set.intensity != null && set.intensity! > 0)
+                  ? set.intensity!
+                  : (exercise.intensityInput ?? 1);
 
-                    await ModalService.showModal(
-                      context: context,
-                      child: StretchSetStatsModal(
-                        // Retrieve previous input for faster logging.
-                        initialIntensity: stickyIntensity,
-                        onConfirm: (int intensity) {
-                          // Update current set and sticky input.
-                          workoutService.updateStretchSet(
-                            exercise,
-                            set,
-                            intensity: intensity,
-                          );
-                        },
-                      ),
-                    );
-                  }
-                },
-                itemBuilder: (BuildContext context) {
-                  return <PopupMenuEntry<String>>[
-                    const PopupMenuItem<String>(
-                      value: 'addStats',
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: <Widget>[
-                          Text('Add Stats'),
-                          SizedBox(width: 4),
-                          SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Center(child: Icon(IconUtils.add)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem<String>(
-                      value: 'deleteSet',
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: <Widget>[
-                          const Text('Delete Set'),
-                          const SizedBox(width: 4),
-                          SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Center(
-                              child: Icon(
-                                IconUtils.delete,
-                                color: theme.colorScheme.error,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ];
-                },
-              ),
-            ),
+              unawaited(
+                ModalService.showModal(
+                  context: context,
+                  child: StretchSetStatsModal(
+                    initialIntensity: stickyIntensity,
+                    onConfirm: (int intensity) {
+                      workoutService.updateStretchSet(
+                        exercise,
+                        set,
+                        intensity: intensity,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
           );
         },
       ),

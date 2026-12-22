@@ -32,7 +32,34 @@ class DisplayService with WidgetsBindingObserver {
   static final DisplayService _instance = DisplayService._internal();
 
   static const double _compactTabletMinDp = 530;
-  static const double _largeScreenMinDp = 600;
+
+  /// Width threshold (dp/pt) separating compact phone/cover screens from
+  /// unfolded foldables (iPhone Duo 669pt, Z Fold 673–924dp), tablets
+  /// (iPad Mini 744pt+), and desktop/PWA windows.
+  static const double tabletBreakpoint = 600;
+
+  /// Minimum portrait aspect ratio (`width / height`) identifying a short,
+  /// wide "passport" foldable cover screen (e.g. Samsung Galaxy Z Fold 8 at
+  /// 10:16 = 0.625, closed iPhone Duo at ~0.68–0.75) while keeping all
+  /// standard slab phones (0.39–0.56, including iPhone SE at 0.562) on the
+  /// classic bottom-bar phone layout.
+  static const double _passportAspectRatioMin = 0.60;
+
+  /// Asymmetric right safe-area inset (e.g. closed iPhone Duo's right-edge
+  /// vertical sidebar / camera cutout strip) that also signals a passport
+  /// cover screen.
+  static const double rightRailInsetThreshold = 30;
+
+  /// Returns `true` when the viewport is a compact (`width < 600dp`)
+  /// passport-style cover screen (such as a closed iPhone Duo or Samsung
+  /// Galaxy Z Fold 8) where moving the bottom action bar to a vertical right
+  /// rail reclaims vertical height and aligns with the hardware right strip.
+  static bool isPassportCoverScreen(Size size, EdgeInsets padding) {
+    if (size.width >= tabletBreakpoint || size.height <= 0) return false;
+    final double aspectRatio = size.width / size.height;
+    return aspectRatio >= _passportAspectRatioMin ||
+        padding.right >= rightRailInsetThreshold;
+  }
 
   bool _isObserverRegistered = false;
   _AndroidOrientationPolicy? _lastPolicy;
@@ -55,10 +82,11 @@ class DisplayService with WidgetsBindingObserver {
       ),
     );
 
-    // On iOS/iPadOS, Info.plist natively handles iPhone portrait and iPad
-    // landscape orientations, while HomeScreen's LayoutBuilder adapts at
-    // width >= 600pt (covering unfolded iPhone Duo at 669pt). On Android,
-    // observe display metrics dynamically for live fold/unfold transitions.
+    // On iOS/iPadOS, Info.plist enables dynamic resizing (UIRequiresFullScreen
+    // = false) and landscape + portrait orientations so unfolded iPhone Duo
+    // and iPad expand edge-to-edge without letterboxing, while HomeScreen's
+    // LayoutBuilder adapts at width >= 600pt. On Android, observe display
+    // metrics dynamically for live fold/unfold transitions.
     if (!kIsWeb && Platform.isAndroid) {
       await _syncAndroidOrientation();
       if (!_isObserverRegistered) {
@@ -83,7 +111,7 @@ class DisplayService with WidgetsBindingObserver {
 
     final double shortestSide = (view.display.size / dpr).shortestSide;
     final _AndroidOrientationPolicy policy;
-    if (shortestSide >= _largeScreenMinDp) {
+    if (shortestSide >= tabletBreakpoint) {
       policy = _AndroidOrientationPolicy.allOrientations;
     } else if (shortestSide >= _compactTabletMinDp) {
       policy = _AndroidOrientationPolicy.landscapeOnly;

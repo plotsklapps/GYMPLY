@@ -1,8 +1,7 @@
-import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:gymply/models/exercise_anatomy_model.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,7 +92,7 @@ class _ExerciseFlipCardState extends State<ExerciseFlipCard>
   }
 
   void _toggleFlip() {
-    unawaited(HapticFeedback.selectionClick());
+    HapticService.heavy();
     setState(() {
       _isFlipped = !_isFlipped;
     });

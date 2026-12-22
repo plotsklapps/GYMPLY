@@ -1,11 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:gymply/modals/exercisehistory_modal.dart';
 import 'package:gymply/modals/exercisenote_modal.dart';
 import 'package:gymply/modals/exercisestats_modal.dart';
 import 'package:gymply/models/strength_model.dart';
-import 'package:gymply/screens/exercisescreen/rep_controls.dart';
+import 'package:gymply/screens/exercisescreen/stepper_controls.dart';
 import 'package:gymply/screens/exercisescreen/strengthset_card.dart';
-import 'package:gymply/screens/exercisescreen/weight_controls.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/modal_service.dart';
 import 'package:gymply/services/resttimer_service.dart';
 import 'package:gymply/services/workout_service.dart';
@@ -38,6 +37,10 @@ class StrengthExerciseScreen extends StatelessWidget {
       );
     }
 
+    final ButtonStyle compactIconStyle = IconButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
     return Scaffold(
       body: Column(
         children: <Widget>[
@@ -47,8 +50,12 @@ class StrengthExerciseScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 // Weight Row.
-                WeightControls(
-                  currentValue: currentWeight,
+                StepperControls(
+                  displayText: currentWeight == null
+                      ? 'WEIGHT'
+                      : currentWeight.toStringAsFixed(0),
+                  isPlaceholder: currentWeight == null,
+                  heroTagPrefix: 'Weight',
                   onDecrementLarge: () {
                     updateInput(exercise, weight: (currentWeight ?? 0) - 10);
                   },
@@ -66,8 +73,12 @@ class StrengthExerciseScreen extends StatelessWidget {
                 const SizedBox(height: 4),
 
                 // Reps Row.
-                RepControls(
-                  currentValue: currentReps,
+                StepperControls(
+                  displayText: currentReps == null
+                      ? 'REPS'
+                      : currentReps.toString(),
+                  isPlaceholder: currentReps == null,
+                  heroTagPrefix: 'Reps',
                   onDecrementLarge: () {
                     updateInput(exercise, reps: (currentReps ?? 0) - 10);
                   },
@@ -90,6 +101,7 @@ class StrengthExerciseScreen extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
+                      style: compactIconStyle,
                       onPressed: () async {
                         await ModalService.showModal(
                           context: context,
@@ -107,6 +119,7 @@ class StrengthExerciseScreen extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
+                      style: compactIconStyle,
                       onPressed: () async {
                         await ModalService.showModal(
                           context: context,
@@ -124,6 +137,7 @@ class StrengthExerciseScreen extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
+                      style: compactIconStyle,
                       onPressed: () async {
                         // Show metric to us system modal.
                         await ModalService.showModal(
@@ -142,6 +156,7 @@ class StrengthExerciseScreen extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
+                      style: compactIconStyle,
                       onPressed: () async {
                         await ModalService.showModal(
                           context: context,
@@ -164,8 +179,7 @@ class StrengthExerciseScreen extends StatelessWidget {
                     Expanded(
                       child: FilledButton.icon(
                         onPressed: () async {
-                          // Give a little bzzz.
-                          await HapticFeedback.lightImpact();
+                          HapticService.heavy();
 
                           if (currentWeight != null && currentReps != null) {
                             workoutService.addStrengthSet(
@@ -181,7 +195,10 @@ class StrengthExerciseScreen extends StatelessWidget {
                           }
                         },
                         icon: const Icon(IconUtils.add),
-                        label: const Text('ADD SET'),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('ADD SET', maxLines: 1),
+                        ),
                       ),
                     ),
                   ],

@@ -24,9 +24,11 @@ class WorkoutSummaryModal extends SignalWidget {
   Future<void> _showFullScreenImage(BuildContext context, String path) async {
     final ThemeData theme = Theme.of(context);
 
-    // Show user's picture.
+    // Show user's picture inside the active navigator (keeping any persistent
+    // passport cover sidebar visible).
     await showDialog<void>(
       context: context,
+      useRootNavigator: false,
       builder: (BuildContext context) {
         return Dialog(
           backgroundColor: Colors.transparent,

@@ -26,9 +26,10 @@ class WrappedModal extends StatefulWidget {
   /// Aggregated period stats to animate and export.
   final WrappedStats stats;
 
-  /// Opens [WrappedModal] as a full-screen dialog route.
+  /// Opens [WrappedModal] as a full-screen dialog route inside the active
+  /// navigator (preserving the persistent right sidebar on passport foldables).
   static Future<void> show(BuildContext context, WrappedStats stats) {
-    return Navigator.of(context, rootNavigator: true).push<void>(
+    return Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (BuildContext context) => WrappedModal(stats: stats),

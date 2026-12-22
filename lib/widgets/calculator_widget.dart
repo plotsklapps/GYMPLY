@@ -1,3 +1,4 @@
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,6 +74,7 @@ class _ConvertCalculatorState extends State<ConvertCalculator> {
         child: FloatingActionButton(
           heroTag: 'btn_$label',
           onPressed: () {
+            HapticService.heavy();
             _onKeyTap(label);
           },
           child: Text(label, style: theme.textTheme.titleLarge),
@@ -171,7 +173,10 @@ class _ConvertCalculatorState extends State<ConvertCalculator> {
                       padding: const EdgeInsets.all(8),
                       child: FloatingActionButton(
                         heroTag: 'btn_clear',
-                        onPressed: _onClearTap,
+                        onPressed: () {
+                          HapticService.heavy();
+                          _onClearTap();
+                        },
                         backgroundColor: theme.colorScheme.error,
                         child: const Text('C', style: TextStyle(fontSize: 24)),
                       ),
@@ -183,7 +188,10 @@ class _ConvertCalculatorState extends State<ConvertCalculator> {
                       padding: const EdgeInsets.all(8),
                       child: FloatingActionButton(
                         heroTag: 'btn_delete',
-                        onPressed: _onDeleteTap,
+                        onPressed: () {
+                          HapticService.heavy();
+                          _onDeleteTap();
+                        },
                         child: Icon(
                           IconUtils.backspace,
                           color: theme.colorScheme.secondary,

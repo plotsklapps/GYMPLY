@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gymply/models/cardio_model.dart';
 import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/services/audio_service.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/notification_service.dart';
 import 'package:gymply/services/resttimer_service.dart';
 import 'package:gymply/services/stopwatchtimer_service.dart';
@@ -489,7 +489,7 @@ class IntervalTimer {
 
       // Give a little bzzz.
       if (!silent) {
-        await HapticFeedback.lightImpact();
+        HapticService.heavy();
       }
 
       // Schedule OS alert(s) with custom timer bell sound for background/iOS.
@@ -800,7 +800,7 @@ class IntervalTimer {
   Future<void> pauseTimer() async {
     try {
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Cancel OS scheduled alert(s).
       unawaited(
@@ -837,7 +837,7 @@ class IntervalTimer {
       _activeExerciseId = null;
 
       // Give a bigger bzzz.
-      await HapticFeedback.mediumImpact();
+      HapticService.heavy();
 
       // Cancel OS scheduled alert(s).
       unawaited(

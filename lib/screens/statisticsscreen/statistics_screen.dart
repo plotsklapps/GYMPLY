@@ -215,21 +215,39 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 final int absoluteQuarter = quarterRange.minQuarter + pageIndex;
                 final int year = absoluteQuarter ~/ 4;
                 final int quarterInYear = absoluteQuarter % 4;
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: List<Widget>.generate(3, (int monthInQuarter) {
-                      final int month =
-                          (quarterInYear * 3) + monthInQuarter + 1;
-                      return MonthStat(
-                        date: DateTime(year, month),
-                        workoutDateKeys: workoutDateKeys,
-                        showYear: monthInQuarter == 0,
-                      );
-                    }),
-                  ),
+                return LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints box) {
+                    // Use 32dp side margins on normal widths; tighten gently on
+                    // narrow passport cover screens with Display Zoom enabled
+                    // (e.g. Fold 8 zoomed to ~304dp left pane) so the 3x88dp
+                    // MonthStat tiles never overflow horizontally.
+                    final double horizontalPadding = box.maxWidth >= 340
+                        ? 32
+                        : (box.maxWidth >= 296 ? 12 : 4);
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        6,
+                        horizontalPadding,
+                        0,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: List<Widget>.generate(3, (
+                          int monthInQuarter,
+                        ) {
+                          final int month =
+                              (quarterInYear * 3) + monthInQuarter + 1;
+                          return MonthStat(
+                            date: DateTime(year, month),
+                            workoutDateKeys: workoutDateKeys,
+                            showYear: monthInQuarter == 0,
+                          );
+                        }),
+                      ),
+                    );
+                  },
                 );
               },
             ),

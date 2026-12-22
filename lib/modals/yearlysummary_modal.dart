@@ -1,4 +1,3 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_body_atlas/flutter_body_atlas.dart' as atlas;
 import 'package:gymply/modals/wrapped_modal.dart';
 import 'package:gymply/models/cardio_model.dart';
@@ -13,6 +12,7 @@ import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/signals/workouthistory_signal.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/motion_entrance.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
@@ -327,7 +327,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       ],
                     ),
                   ),
-                ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
+                ).motionEntrance(slideY: 0.1),
 
                 const SizedBox(height: 16),
 
@@ -358,7 +358,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       });
                     },
                   ),
-                ).animate().fadeIn(delay: 50.ms),
+                ).motionEntrance(delay: const Duration(milliseconds: 50)),
 
                 const SizedBox(height: 16),
 
@@ -415,7 +415,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         ],
                       ),
                     ),
-                  ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 100),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -427,7 +430,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 200.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 200)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -548,7 +551,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         ],
                       ),
                     ),
-                  ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 300),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -559,7 +565,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
                   ),
-                ).animate().fadeIn(delay: 400.ms),
+                ).motionEntrance(delay: const Duration(milliseconds: 400)),
                 const SizedBox(height: 8),
                 Column(
                   children: <Widget>[
@@ -599,7 +605,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         icon: IconUtils.speed,
                       ),
                   ],
-                ).animate().fadeIn(delay: 500.ms).slideY(begin: 0.1, end: 0),
+                ).motionEntrance(
+                  delay: const Duration(milliseconds: 500),
+                  slideY: 0.1,
+                ),
 
                 const SizedBox(height: 16),
 
@@ -611,7 +620,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 600.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 600)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -654,7 +663,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         }),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 700.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 700),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -666,7 +678,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 800.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 800)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -709,7 +721,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         }),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 900.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 900),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -721,7 +736,7 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1.2,
                     ),
-                  ).animate().fadeIn(delay: 1000.ms),
+                  ).motionEntrance(delay: const Duration(milliseconds: 1000)),
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
@@ -759,7 +774,10 @@ class _YearlySummaryModalState extends State<YearlySummaryModal> {
                         }).toList(),
                       ),
                     ),
-                  ).animate().fadeIn(delay: 1100.ms).slideY(begin: 0.1, end: 0),
+                  ).motionEntrance(
+                    delay: const Duration(milliseconds: 1100),
+                    slideY: 0.1,
+                  ),
                   const SizedBox(height: 16),
                 ],
 

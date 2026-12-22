@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:logger/logger.dart';
 import 'package:signals/signals_flutter.dart';
 
@@ -44,7 +44,7 @@ class TotalTimer {
 
     try {
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Calculate start time based on current elapsed time to allow
       // accurate resumption BEFORE updating signal.
@@ -79,7 +79,7 @@ class TotalTimer {
   Future<void> pauseTimer() async {
     try {
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Cancel timer and reset Signals.
       _timer?.cancel();
@@ -97,7 +97,7 @@ class TotalTimer {
   Future<void> resetTimer() async {
     try {
       // Give a bigger bzzz.
-      await HapticFeedback.mediumImpact();
+      HapticService.heavy();
 
       // Cancel timer and reset Signals.
       _timer?.cancel();

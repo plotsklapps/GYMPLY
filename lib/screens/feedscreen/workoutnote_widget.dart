@@ -114,6 +114,7 @@ class WorkoutNote extends SignalWidget {
                     if (!context.mounted) return;
                     final bool? confirmed = await showDialog<bool>(
                       context: context,
+                      useRootNavigator: false,
                       builder: (BuildContext dialogContext) {
                         return AlertDialog(
                           title: Text('Block $name?'),

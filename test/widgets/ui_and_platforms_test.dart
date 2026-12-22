@@ -9,10 +9,13 @@ import 'package:gymply/modals/donation_modal.dart';
 import 'package:gymply/modals/menu_modal.dart';
 import 'package:gymply/modals/saveworkout_modal.dart';
 import 'package:gymply/modals/sharetosocials_modal.dart';
+import 'package:gymply/models/cardio_model.dart';
 import 'package:gymply/models/exercise_model.dart';
 import 'package:gymply/models/strength_model.dart';
+import 'package:gymply/models/stretch_model.dart';
 import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/screens/home_screen.dart';
+import 'package:gymply/screens/onboarding_screen.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/display_service.dart';
@@ -392,6 +395,8 @@ void main() {
 
         const List<(String, Size, bool)> viewports = <(String, Size, bool)>[
           ('Fold cover screen', Size(360, 840), false),
+          ('Samsung Fold 8 closed (3.25x zoom)', Size(384, 607), false),
+          ('Samsung Fold 8 closed (3x default)', Size(416, 657), false),
           ('Tightest 600dp foldable portrait', Size(600, 800), true),
           ('Tightest 800x600 foldable landscape', Size(800, 600), true),
           ('iPhone Duo unfolded portrait', Size(669, 951), true),
@@ -429,7 +434,8 @@ void main() {
           }
         }
 
-        // Verify Statistics tab (0) quarterly heatmap across foldable sizes.
+        // Verify Statistics tab (0) quarterly heatmap across foldable sizes
+        // (including closed Samsung Fold 8 at default 3x and zoomed 3.25x DPI).
         sActiveWorkout.value = Workout(
           id: 'fold-empty',
           title: 'Empty',
@@ -440,13 +446,19 @@ void main() {
         await tester.pumpAndSettle();
         sCurrentTab.value = 0;
         for (final Size size in const <Size>[
+          Size(384, 607),
+          Size(416, 657),
           Size(600, 800),
           Size(669, 951),
           Size(924, 1224),
         ]) {
           tester.view.physicalSize = size;
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Statistics heatmap overflowed at $size',
+          );
         }
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
@@ -523,6 +535,239 @@ void main() {
         );
         // Must be centered at x = 420 (half of 840), NOT pinned to left 210!
         expect(sheetCenter.dx, closeTo(420, 1));
+      },
+    );
+
+    testWidgets(
+      'moves BottomAppBar to vertical right rail on closed passport foldables '
+      '(iPhone Duo & Samsung Fold 8) with GYMPLY. and Menu -> Stop -> Add',
+      (WidgetTester tester) async {
+        // Unit-check DisplayService.isPassportCoverScreen classification.
+        expect(
+          DisplayService.isPassportCoverScreen(
+            const Size(393, 852),
+            EdgeInsets.zero,
+          ),
+          isFalse,
+          reason: 'Standard iPhone 16 stays on classic bottom bar',
+        );
+        expect(
+          DisplayService.isPassportCoverScreen(
+            const Size(375, 667),
+            EdgeInsets.zero,
+          ),
+          isFalse,
+          reason: 'iPhone SE stays on classic bottom bar',
+        );
+        expect(
+          DisplayService.isPassportCoverScreen(
+            const Size(412, 660),
+            EdgeInsets.zero,
+          ),
+          isTrue,
+          reason: 'Samsung Fold 8 (10:16) uses passport right rail',
+        );
+        expect(
+          DisplayService.isPassportCoverScreen(
+            const Size(430, 580),
+            const EdgeInsets.only(right: 72),
+          ),
+          isTrue,
+          reason: 'Closed iPhone Duo uses passport right rail',
+        );
+        expect(
+          DisplayService.isPassportCoverScreen(
+            const Size(669, 951),
+            EdgeInsets.zero,
+          ),
+          isFalse,
+          reason: 'Unfolded iPhone Duo uses split-pane tablet layout',
+        );
+
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        for (final (String label, Size size, FakeViewPadding padding)
+            in <(String, Size, FakeViewPadding)>[
+              (
+                'Closed iPhone Duo',
+                const Size(430, 580),
+                const FakeViewPadding(right: 72, bottom: 20),
+              ),
+              (
+                'Closed Samsung Fold 8',
+                const Size(412, 660),
+                const FakeViewPadding(top: 24, bottom: 16),
+              ),
+            ]) {
+          tester.view.physicalSize = size;
+          tester.view.padding = padding;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(wrapTestApp(const HomeScreen()));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull, reason: 'Overflow on $label');
+          expect(
+            find.byType(BottomAppBar),
+            findsNothing,
+            reason: '$label replaces BottomAppBar with right rail',
+          );
+          expect(
+            find.descendant(
+              of: find.byType(RotatedBox),
+              matching: find.text('GYMPLY.'),
+            ),
+            findsOneWidget,
+            reason: '$label shows vertical GYMPLY. in the right rail',
+          );
+
+          final Offset brandCenter = tester.getCenter(find.text('GYMPLY.'));
+          final Offset menuCenter = tester.getCenter(
+            find.byWidgetPredicate(
+              (Widget w) =>
+                  w is FloatingActionButton && w.heroTag == 'menuFAB',
+            ),
+          );
+          final Offset stopCenter = tester.getCenter(
+            find.byWidgetPredicate(
+              (Widget w) =>
+                  w is FloatingActionButton && w.heroTag == 'saveFAB',
+            ),
+          );
+          final Offset addCenter = tester.getCenter(
+            find.byWidgetPredicate(
+              (Widget w) => w is FloatingActionButton && w.heroTag == 'newFAB',
+            ),
+          );
+
+          // All right-rail controls share the right column.
+          expect(brandCenter.dx, greaterThan(size.width - 80));
+          expect(menuCenter.dx, closeTo(brandCenter.dx, 1));
+          expect(stopCenter.dx, closeTo(brandCenter.dx, 1));
+          expect(addCenter.dx, closeTo(brandCenter.dx, 1));
+
+          // Vertical top-to-bottom order: GYMPLY. -> Menu -> Stop -> Add.
+          expect(brandCenter.dy, lessThan(menuCenter.dy));
+          expect(menuCenter.dy, lessThan(stopCenter.dy));
+          expect(stopCenter.dy, lessThan(addCenter.dy));
+
+          // Verify Cardio and Stretch exercises with rich logged sets also
+          // render cleanly without overflow on narrow passport cover screens.
+          final CardioExercise cardio = CardioExercise(
+            id: 2001,
+            exerciseName: 'Treadmill Run',
+            equipment: Equipment.machine,
+            imagePath: 'assets/icons/gymplyIcon.png',
+            sets: const <CardioSet>[
+              CardioSet(
+                cardioDuration: Duration(minutes: 20),
+                restDuration: Duration(minutes: 2),
+                totalDuration: Duration(minutes: 22),
+                distance: 3.5,
+                intensity: 2,
+                reps: 10,
+              ),
+            ],
+          );
+          final StretchExercise stretch = StretchExercise(
+            id: 3001,
+            exerciseName: 'Hamstring Stretch',
+            imagePath: 'assets/icons/gymplyIcon.png',
+            sets: const <StretchSet>[
+              StretchSet(
+                stretchDuration: Duration(seconds: 60),
+                restDuration: Duration(seconds: 15),
+                totalDuration: Duration(seconds: 75),
+                intensity: 2,
+              ),
+            ],
+          );
+          sActiveWorkout.value = Workout(
+            id: 'passport-cardio-stretch',
+            title: 'Cardio & Mobility',
+            dateTime: DateTime.now(),
+            totalDuration: 1800,
+            isRoutine: true,
+            exercises: <WorkoutExercise>[cardio, stretch],
+          );
+          sCurrentTab.value = 2;
+          for (final WorkoutExercise ex in <WorkoutExercise>[cardio, stretch]) {
+            sSelectedExercise.value = ex;
+            await tester.pumpAndSettle();
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '${ex.exerciseName} overflowed on $label ($size)',
+            );
+          }
+
+          // Tapping Menu in the sidebar opens MenuModal strictly inside the
+          // shrunk left viewport, leaving the right sidebar visible & usable.
+          final double expectedContentWidth = size.width - 80;
+          await tester.tap(
+            find.byWidgetPredicate(
+              (Widget w) =>
+                  w is FloatingActionButton && w.heroTag == 'menuFAB',
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byType(MenuModal),
+            findsOneWidget,
+            reason: 'MenuModal should open on $label',
+          );
+          final Rect menuModalRect = tester.getRect(find.byType(MenuModal));
+          expect(
+            menuModalRect.right,
+            lessThanOrEqualTo(expectedContentWidth + 0.5),
+            reason: '$label MenuModal must stay left of the persistent rail',
+          );
+
+          // Pushing ProfileScreen from MenuModal also stays inside the shrunk
+          // left viewport beside the sidebar.
+          await tester.tap(find.text('Nostr Profile'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('PROFILE'), findsOneWidget);
+          final Rect profileAppBarRect = tester.getRect(
+            find.widgetWithText(AppBar, 'PROFILE'),
+          );
+          expect(
+            profileAppBarRect.right,
+            lessThanOrEqualTo(expectedContentWidth + 0.5),
+            reason: '$label ProfileScreen must stay left of the sidebar',
+          );
+
+          // Tapping Stop in the always-visible sidebar opens SaveWorkoutModal
+          // inside the left viewport as well.
+          await tester.tap(
+            find.byWidgetPredicate(
+              (Widget w) =>
+                  w is FloatingActionButton && w.heroTag == 'saveFAB',
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(SaveWorkoutModal), findsOneWidget);
+          final Rect saveRect = tester.getRect(find.byType(SaveWorkoutModal));
+          expect(
+            saveRect.right,
+            lessThanOrEqualTo(expectedContentWidth + 0.5),
+            reason: '$label SaveWorkoutModal must stay left of the sidebar',
+          );
+        }
+
+        // OnboardingScreen stays full-width with no sidebar or right cutout
+        // inset on closed passport foldables.
+        const Size duoSize = Size(430, 580);
+        tester.view.physicalSize = duoSize;
+        tester.view.padding = const FakeViewPadding(right: 72, bottom: 20);
+        await tester.pumpWidget(wrapTestApp(const OnboardingScreen()));
+        await tester.pumpAndSettle();
+
+        final Rect pageViewRect = tester.getRect(find.byType(PageView));
+        expect(pageViewRect.width, closeTo(duoSize.width, 1));
       },
     );
   });

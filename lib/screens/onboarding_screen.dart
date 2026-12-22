@@ -72,6 +72,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     return Scaffold(
       body: SafeArea(
+        // Keep onboarding full-width even on passport foldables with a right
+        // camera/sidebar safe area.
+        left: false,
+        right: false,
         child: Column(
           children: <Widget>[
             // Sliding pages.

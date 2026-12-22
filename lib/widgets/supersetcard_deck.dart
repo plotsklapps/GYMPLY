@@ -1,9 +1,7 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart';
 import 'package:gymply/models/cardio_model.dart';
 import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/workout_model.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/textformat_service.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:gymply/widgets/exerciseflip_card.dart';
@@ -158,7 +156,7 @@ class SupersetCardDeck extends StatelessWidget {
                 child: InkWell(
                   key: addSupersetButtonKey,
                   onTap: () {
-                    unawaited(HapticFeedback.selectionClick());
+                    HapticService.heavy();
                     onAddSuperset();
                   },
                   child: Center(
@@ -227,7 +225,7 @@ class SupersetCardDeck extends StatelessWidget {
             : GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
-                  unawaited(HapticFeedback.selectionClick());
+                  HapticService.heavy();
                   onSelectIndex(slotIndex);
                 },
                 child: AbsorbPointer(child: card),

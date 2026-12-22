@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gymply/services/audio_service.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/intervaltimer_service.dart';
 import 'package:gymply/services/notification_service.dart';
 import 'package:gymply/services/stopwatchtimer_service.dart';
@@ -81,7 +81,7 @@ class RestTimer {
 
       // Give a little bzzz.
       if (!silent) {
-        await HapticFeedback.lightImpact();
+        HapticService.heavy();
       }
 
       // Schedule OS alert(s) with custom timer bell sound for background/iOS.
@@ -214,7 +214,7 @@ class RestTimer {
   Future<void> pauseTimer() async {
     try {
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Cancel OS scheduled alert(s).
       unawaited(
@@ -244,7 +244,7 @@ class RestTimer {
   Future<void> resetTimer() async {
     try {
       // Give a bigger bzzz.
-      await HapticFeedback.mediumImpact();
+      HapticService.heavy();
 
       // Cancel OS scheduled alert(s).
       unawaited(

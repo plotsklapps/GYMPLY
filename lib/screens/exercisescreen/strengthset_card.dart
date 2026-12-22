@@ -1,5 +1,6 @@
 import 'package:gymply/models/personalrecord_model.dart';
 import 'package:gymply/models/strength_model.dart';
+import 'package:gymply/screens/exercisescreen/animatedset_list.dart';
 import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
@@ -51,14 +52,16 @@ class StrengthSetCard extends SignalWidget {
                 })
               : -1;
 
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            itemCount: exercise.sets.length,
-            itemBuilder: (BuildContext context, int index) {
-              // Reverse index for visual ordering (latest on top)
-              final int displayIndex = exercise.sets.length - index;
-              final int originalIndex = exercise.sets.length - 1 - index;
-              final StrengthSet set = exercise.sets[originalIndex];
+          return AnimatedSetList<StrengthSet>(
+            exerciseId: exercise.id,
+            items: exercise.sets,
+            itemBuilder:
+                (
+                  BuildContext context,
+                  StrengthSet set,
+                  int displayIndex,
+                  int originalIndex,
+                ) {
 
               // Logic to detect New PR
               final bool isWeightPR = originalIndex == weightPRIndex;
@@ -118,10 +121,17 @@ class StrengthSetCard extends SignalWidget {
                       ),
                       if (isNewPR) ...<Widget>[
                         const SizedBox(width: 8),
-                        Text(
-                          prLabel,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: theme.colorScheme.onSecondary,
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              prLabel,
+                              maxLines: 1,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSecondary,
+                              ),
+                            ),
                           ),
                         ),
                       ],

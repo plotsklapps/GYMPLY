@@ -108,47 +108,58 @@ class ExerciseScreen extends SignalWidget {
         : 0;
 
     return Scaffold(
-      body: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: SupersetCardDeck(
-              first: first,
-              second: second,
-              activeIndex: activeIndex,
-              onSelectIndex: (int index) {
-                sSelectedExercise.value = index == 0 ? first : second;
-              },
-              onAddSuperset: () async {
-                await _openExercisePicker(
-                  context,
-                  onSelected: (ExercisePath path) {
-                    workoutService.addSupersetExercise(first, path);
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          // Keep the full 200dp card height on standard phones and tablets;
+          // scale down proportionally on short passport cover screens (closed
+          // iPhone Duo / Samsung Fold 8) so weight/rep controls and logged
+          // sets stay visible below without overflowing.
+          final double deckHeight = constraints.maxHeight >= 480
+              ? 200
+              : (constraints.maxHeight * 0.34).clamp(112, 200);
+
+          return Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: SupersetCardDeck(
+                  first: first,
+                  second: second,
+                  activeIndex: activeIndex,
+                  height: deckHeight,
+                  onSelectIndex: (int index) {
+                    sSelectedExercise.value = index == 0 ? first : second;
                   },
-                );
-              },
-              onRemoveFromSuperset: (WorkoutExercise target) async {
-                await _confirmRemoveFromSuperset(context, target);
-              },
-            ),
-          ),
-          // Logging controls & sets list below dynamically match the active
-          // card (Strength, Cardio, or Stretch).
-          Expanded(
-            child: switch (active) {
-              final StrengthExercise strengthExercise => StrengthExerciseScreen(
-                exercise: strengthExercise,
+                  onAddSuperset: () async {
+                    await _openExercisePicker(
+                      context,
+                      onSelected: (ExercisePath path) {
+                        workoutService.addSupersetExercise(first, path);
+                      },
+                    );
+                  },
+                  onRemoveFromSuperset: (WorkoutExercise target) async {
+                    await _confirmRemoveFromSuperset(context, target);
+                  },
+                ),
               ),
-              final CardioExercise cardioExercise => CardioExerciseScreen(
-                exercise: cardioExercise,
+              // Logging controls & sets list below dynamically match the
+              // active card (Strength, Cardio, or Stretch).
+              Expanded(
+                child: switch (active) {
+                  final StrengthExercise strengthExercise =>
+                    StrengthExerciseScreen(exercise: strengthExercise),
+                  final CardioExercise cardioExercise => CardioExerciseScreen(
+                    exercise: cardioExercise,
+                  ),
+                  final StretchExercise stretchExercise =>
+                    StretchExerciseScreen(exercise: stretchExercise),
+                  WorkoutExercise() => throw UnimplementedError(),
+                },
               ),
-              final StretchExercise stretchExercise => StretchExerciseScreen(
-                exercise: stretchExercise,
-              ),
-              WorkoutExercise() => throw UnimplementedError(),
-            },
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

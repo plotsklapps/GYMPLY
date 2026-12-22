@@ -118,18 +118,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Opens on Q4 2026 with compact "'26" year suffix on the first month.
-        expect(find.text('Oct'), findsOneWidget);
-        expect(find.text("'26"), findsOneWidget);
-        expect(find.text('Nov'), findsOneWidget);
-        expect(find.text('Dec'), findsOneWidget);
+        // Opens on Q4 2026 with compact "'26" year suffix inline on the first
+        // month so both share one exact baseline and font size.
+        expect(find.text("Oct '26", findRichText: true), findsOneWidget);
+        expect(find.text('Nov', findRichText: true), findsOneWidget);
+        expect(find.text('Dec', findRichText: true), findsOneWidget);
 
         // Even though Nov 2026 spans 6 calendar rows while Oct and Dec span 5,
         // all three month headers must align horizontally on the exact same
         // top Y-coordinate.
-        final double octTop = tester.getTopLeft(find.text('Oct')).dy;
-        final double novTop = tester.getTopLeft(find.text('Nov')).dy;
-        final double decTop = tester.getTopLeft(find.text('Dec')).dy;
+        final double octTop = tester
+            .getTopLeft(find.text("Oct '26", findRichText: true))
+            .dy;
+        final double novTop = tester
+            .getTopLeft(find.text('Nov', findRichText: true))
+            .dy;
+        final double decTop = tester
+            .getTopLeft(find.text('Dec', findRichText: true))
+            .dy;
         expect(novTop, equals(octTop));
         expect(decTop, equals(octTop));
 
@@ -138,34 +144,32 @@ void main() {
         await tester.fling(pageView, const Offset(-300, 0), 1000);
         await tester.pumpAndSettle();
 
-        expect(find.text('Jan'), findsOneWidget);
-        expect(find.text("'27"), findsOneWidget);
-        expect(find.text('Feb'), findsOneWidget);
-        expect(find.text('Mar'), findsOneWidget);
+        expect(find.text("Jan '27", findRichText: true), findsOneWidget);
+        expect(find.text('Feb', findRichText: true), findsOneWidget);
+        expect(find.text('Mar', findRichText: true), findsOneWidget);
 
         // Swiping forward again stops at Q1 2027 (no Q2 2027).
         await tester.fling(pageView, const Offset(-300, 0), 1000);
         await tester.pumpAndSettle();
-        expect(find.text('Jan'), findsOneWidget);
-        expect(find.text('Apr'), findsNothing);
+        expect(find.text("Jan '27", findRichText: true), findsOneWidget);
+        expect(find.text('Apr', findRichText: true), findsNothing);
 
         // Swipe right twice (back in time) -> Q4 2026 -> Q3 2026.
         await tester.fling(pageView, const Offset(300, 0), 1000);
         await tester.pumpAndSettle();
-        expect(find.text('Oct'), findsOneWidget);
+        expect(find.text("Oct '26", findRichText: true), findsOneWidget);
 
         await tester.fling(pageView, const Offset(300, 0), 1000);
         await tester.pumpAndSettle();
-        expect(find.text('Jul'), findsOneWidget);
-        expect(find.text("'26"), findsOneWidget);
-        expect(find.text('Aug'), findsOneWidget);
-        expect(find.text('Sep'), findsOneWidget);
+        expect(find.text("Jul '26", findRichText: true), findsOneWidget);
+        expect(find.text('Aug', findRichText: true), findsOneWidget);
+        expect(find.text('Sep', findRichText: true), findsOneWidget);
 
         // Swiping further back stops at Q3 2026 (quarter of earliest workout).
         await tester.fling(pageView, const Offset(300, 0), 1000);
         await tester.pumpAndSettle();
-        expect(find.text('Jul'), findsOneWidget);
-        expect(find.text('Apr'), findsNothing);
+        expect(find.text("Jul '26", findRichText: true), findsOneWidget);
+        expect(find.text('Apr', findRichText: true), findsNothing);
 
         // Simulate Cloud Sync / backup restore adding a 2015 workout:
         // visible quarter must remain anchored on Q3 2026, not jump to 2015.
@@ -180,8 +184,7 @@ void main() {
         ];
         await tester.pumpAndSettle();
 
-        expect(find.text('Jul'), findsOneWidget);
-        expect(find.text("'26"), findsOneWidget);
+        expect(find.text("Jul '26", findRichText: true), findsOneWidget);
       },
     );
   });

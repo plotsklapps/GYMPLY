@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
+import 'package:gymply/services/haptic_service.dart';
 import 'package:gymply/services/intervaltimer_service.dart';
 import 'package:gymply/services/resttimer_service.dart';
 import 'package:gymply/services/timeformat_service.dart';
@@ -60,7 +60,7 @@ class StopwatchTimer {
       }
 
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Calculate effective start time BEFORE updating signal (for iOS Live
       // Activity).
@@ -84,7 +84,7 @@ class StopwatchTimer {
   Future<void> pauseTimer() async {
     try {
       // Give a little bzzz.
-      await HapticFeedback.lightImpact();
+      HapticService.heavy();
 
       // Cancel timer and reset Signals.
       _stopwatch.stop();
@@ -116,7 +116,7 @@ class StopwatchTimer {
   Future<void> resetTimer() async {
     try {
       // Give a bigger bzzz.
-      await HapticFeedback.mediumImpact();
+      HapticService.heavy();
 
       // Cancel timer and reset Signals.
       _timer?.cancel();

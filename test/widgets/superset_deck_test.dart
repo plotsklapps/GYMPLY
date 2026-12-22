@@ -6,6 +6,7 @@ import 'package:gymply/models/cardio_model.dart';
 import 'package:gymply/models/exercise_model.dart';
 import 'package:gymply/models/strength_model.dart';
 import 'package:gymply/models/workout_model.dart';
+import 'package:gymply/screens/exercisescreen/animatedset_list.dart';
 import 'package:gymply/screens/exercisescreen/cardioexercise_screen.dart';
 import 'package:gymply/screens/exercisescreen/exercise_screen.dart';
 import 'package:gymply/screens/exercisescreen/strengthexercise_screen.dart';
@@ -15,8 +16,10 @@ import 'package:gymply/services/workout_service.dart';
 import 'package:gymply/signals/activeworkout_signal.dart';
 import 'package:gymply/signals/selectedexercise_signal.dart';
 import 'package:gymply/theme/icons.dart';
+import 'package:gymply/widgets/motion_entrance.dart';
 import 'package:gymply/widgets/supersetcard_deck.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:motor/motor.dart';
 
 import '../test_helpers.dart';
 
@@ -266,9 +269,7 @@ void main() {
         final Rect secondRect = tester.getRect(
           find.byKey(SupersetCardDeck.secondCardSlotKey),
         );
-        await tester.tapAt(
-          Offset(secondRect.right - 16, secondRect.center.dy),
-        );
+        await tester.tapAt(Offset(secondRect.right - 16, secondRect.center.dy));
         await tester.pumpAndSettle();
 
         expect(find.byType(CardioExerciseScreen), findsOneWidget);
@@ -456,5 +457,99 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'AnimatedSetList springs newly logged sets in from top pushing previous '
+      'sets down without replaying animation on existing sets',
+      (WidgetTester tester) async {
+        final ValueNotifier<({int exerciseId, List<String> sets})> state =
+            ValueNotifier<({int exerciseId, List<String> sets})>((
+              exerciseId: 101,
+              sets: <String>['Set 1'],
+            ));
+        addTearDown(state.dispose);
+
+        await tester.pumpWidget(
+          wrapTestApp(
+            Scaffold(
+              body:
+                  ValueListenableBuilder<({int exerciseId, List<String> sets})>(
+                    valueListenable: state,
+                    builder:
+                        (
+                          BuildContext context,
+                          ({int exerciseId, List<String> sets}) data,
+                          Widget? child,
+                        ) {
+                          return AnimatedSetList<String>(
+                            exerciseId: data.exerciseId,
+                            items: data.sets,
+                            itemBuilder:
+                                (
+                                  BuildContext context,
+                                  String item,
+                                  int displayIndex,
+                                  int originalIndex,
+                                ) {
+                                  return SizedBox(
+                                    height: 60,
+                                    child: Text(item),
+                                  );
+                                },
+                          );
+                        },
+                  ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Initial render with 1 existing set: no SingleMotionBuilder replay.
+        expect(find.byType(SingleMotionBuilder), findsNothing);
+        final double initialSet1Top = tester.getTopLeft(find.text('Set 1')).dy;
+
+        // Add Set 2 -> mounts SingleMotionBuilder ONLY for Set 2 and pushes
+        // Set 1 smoothly downward as Set 2 expands.
+        state.value = (exerciseId: 101, sets: <String>['Set 1', 'Set 2']);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(SingleMotionBuilder), findsOneWidget);
+
+        final double midSet1Top = tester.getTopLeft(find.text('Set 1')).dy;
+        expect(midSet1Top, greaterThan(initialSet1Top));
+
+        await tester.pumpAndSettle();
+        final double settledSet1Top = tester.getTopLeft(find.text('Set 1')).dy;
+        final double settledSet2Top = tester.getTopLeft(find.text('Set 2')).dy;
+        expect(settledSet2Top, lessThan(settledSet1Top));
+        expect(settledSet1Top, closeTo(initialSet1Top + 60, 1));
+
+        // Switching to a different exercise resets tracking (no replay).
+        state.value = (exerciseId: 202, sets: <String>['Other Set 1']);
+        await tester.pumpAndSettle();
+        expect(find.byType(SingleMotionBuilder), findsNothing);
+      },
+    );
+
+    testWidgets('MotionEntrance reveals child via motor spring after delay', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapTestApp(
+          const Scaffold(
+            body: MotionEntrance(
+              delay: Duration(milliseconds: 100),
+              slideY: 0.1,
+              child: Text('SUMMARY CARD'),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(SingleMotionBuilder), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(find.text('SUMMARY CARD'), findsOneWidget);
+    });
   });
 }
