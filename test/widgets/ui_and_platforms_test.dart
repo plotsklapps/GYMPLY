@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,9 +15,13 @@ import 'package:gymply/models/workout_model.dart';
 import 'package:gymply/screens/home_screen.dart';
 import 'package:gymply/services/build_config.dart';
 import 'package:gymply/services/cloudsync_service.dart';
+import 'package:gymply/services/display_service.dart';
 import 'package:gymply/services/donation_service.dart';
+import 'package:gymply/services/modal_service.dart';
+import 'package:gymply/services/navigation_service.dart';
 import 'package:gymply/services/nostr_service.dart';
 import 'package:gymply/signals/activeworkout_signal.dart';
+import 'package:gymply/signals/selectedexercise_signal.dart';
 import 'package:gymply/theme/flexscheme.dart';
 import 'package:gymply/theme/icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -308,5 +313,217 @@ void main() {
         },
       );
     }
+  });
+
+  group('Foldable layouts (iPhone Duo & Samsung Fold 8)', () {
+    testWidgets(
+      'switches live between phone cover screen and split-pane unfolded '
+      'layout in portrait without overflow',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        // 1. Folded front cover screen (360 x 840) -> Phone layout.
+        tester.view.physicalSize = const Size(360, 840);
+        await tester.pumpWidget(wrapTestApp(const HomeScreen()));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VerticalDivider), findsNothing);
+
+        // 2. Unfold into iPhone Duo portrait (669 x 951, width < height but
+        //    width >= 600) -> Split-pane tablet layout with zero overflow.
+        tester.view.physicalSize = const Size(669, 951);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VerticalDivider), findsOneWidget);
+
+        // 3. Samsung Fold 8 portrait (924 x 1224) -> Split-pane tablet layout.
+        tester.view.physicalSize = const Size(924, 1224);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VerticalDivider), findsOneWidget);
+
+        // 4. Fold back shut to front screen (360 x 840) -> Phone layout.
+        tester.view.physicalSize = const Size(360, 840);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VerticalDivider), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'renders Statistics, Workout (with superset), and Exercise tabs with '
+      'zero RenderFlex overflow across all foldable portrait & landscape sizes',
+      (WidgetTester tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        // Populate a realistic workout containing a 2-exercise superset with
+        // logged strength sets so Workout and Exercise tabs render rich
+        // content (starting on Tab 1 and staying on Tabs 1 & 2 while populated
+        // avoids flutter_body_atlas spawning a worker isolate in FakeAsync).
+        final StrengthExercise bench = StrengthExercise(
+          id: 1001,
+          exerciseName: 'Bench Press',
+          muscleGroup: MuscleGroup.chest,
+          equipment: Equipment.barbell,
+          imagePath: 'assets/icons/gymplyIcon.png',
+          supersetId: 'fold-ss-1',
+          sets: const <StrengthSet>[StrengthSet(weight: 100, reps: 8)],
+        );
+        final StrengthExercise row = StrengthExercise(
+          id: 1002,
+          exerciseName: 'Bent Over Row',
+          muscleGroup: MuscleGroup.back,
+          equipment: Equipment.barbell,
+          imagePath: 'assets/icons/gymplyIcon.png',
+          supersetId: 'fold-ss-1',
+          sets: const <StrengthSet>[StrengthSet(weight: 80, reps: 10)],
+        );
+        sActiveWorkout.value = Workout(
+          id: 'fold-workout',
+          title: 'Upper Body Push/Pull',
+          dateTime: DateTime.now(),
+          totalDuration: 3665,
+          isRoutine: true,
+          exercises: <WorkoutExercise>[bench, row],
+        );
+        sSelectedExercise.value = bench;
+
+        const List<(String, Size, bool)> viewports = <(String, Size, bool)>[
+          ('Fold cover screen', Size(360, 840), false),
+          ('Tightest 600dp foldable portrait', Size(600, 800), true),
+          ('Tightest 800x600 foldable landscape', Size(800, 600), true),
+          ('iPhone Duo unfolded portrait', Size(669, 951), true),
+          ('iPhone Duo unfolded landscape', Size(951, 669), true),
+          ('Samsung Fold 8 unfolded portrait', Size(924, 1224), true),
+          ('Samsung Fold 8 unfolded landscape', Size(1224, 924), true),
+        ];
+
+        // Start on Workout tab (1) and visit Exercise tab (2) across every
+        // foldable portrait & landscape viewport with zero RenderFlex overflow.
+        sCurrentTab.value = 1;
+        tester.view.physicalSize = viewports.first.$2;
+        await tester.pumpWidget(wrapTestApp(const HomeScreen()));
+        await tester.pumpAndSettle();
+
+        for (final (String label, Size size, bool expectSplitPane)
+            in viewports) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byType(VerticalDivider),
+            expectSplitPane ? findsOneWidget : findsNothing,
+            reason: 'Layout mismatch on $label ($size)',
+          );
+
+          for (final int tabIndex in const <int>[1, 2]) {
+            sCurrentTab.value = tabIndex;
+            await tester.pumpAndSettle();
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow or exception on $label tab $tabIndex',
+            );
+          }
+        }
+
+        // Verify Statistics tab (0) quarterly heatmap across foldable sizes.
+        sActiveWorkout.value = Workout(
+          id: 'fold-empty',
+          title: 'Empty',
+          dateTime: DateTime.now(),
+          totalDuration: 0,
+        );
+        sSelectedExercise.value = null;
+        await tester.pumpAndSettle();
+        sCurrentTab.value = 0;
+        for (final Size size in const <Size>[
+          Size(600, 800),
+          Size(669, 951),
+          Size(924, 1224),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'centers modal bottom sheets horizontally on unfolded Pixel Fold even '
+      'when Android reports a center hinge DisplayFeature',
+      (WidgetTester tester) async {
+        const Size pixelFoldSize = Size(840, 900);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = pixelFoldSize;
+        addTearDown(tester.view.reset);
+
+        const DisplayFeature centerHinge = DisplayFeature(
+          bounds: Rect.fromLTWH(420, 0, 0, 900),
+          type: DisplayFeatureType.hinge,
+          state: DisplayFeatureState.postureFlat,
+        );
+        const DisplayFeature cameraCutout = DisplayFeature(
+          bounds: Rect.fromLTWH(780, 12, 24, 24),
+          type: DisplayFeatureType.cutout,
+          state: DisplayFeatureState.unknown,
+        );
+
+        // Verify cutout is preserved while hinge/fold features are stripped.
+        final MediaQueryData normalized =
+            DisplayService.normalizeFoldableMediaQuery(
+              const MediaQueryData(
+                size: pixelFoldSize,
+                displayFeatures: <DisplayFeature>[centerHinge, cameraCutout],
+              ),
+            );
+        expect(normalized.displayFeatures, <DisplayFeature>[cameraCutout]);
+
+        // Pump a MaterialApp using DisplayService.wrapFoldableMediaQuery with
+        // a simulated Pixel Fold hinge, then open a ModalService bottom sheet.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: pixelFoldSize,
+              displayFeatures: <DisplayFeature>[centerHinge, cameraCutout],
+            ),
+            child: MaterialApp(
+              builder: DisplayService.wrapFoldableMediaQuery,
+              home: Scaffold(
+                body: Builder(
+                  builder: (BuildContext context) {
+                    return ElevatedButton(
+                      onPressed: () async {
+                        await ModalService.showModal(
+                          context: context,
+                          child: const SizedBox(
+                            height: 200,
+                            child: Center(child: Text('CENTERED SHEET')),
+                          ),
+                        );
+                      },
+                      child: const Text('OPEN'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OPEN'));
+        await tester.pumpAndSettle();
+
+        final Offset sheetCenter = tester.getCenter(
+          find.text('CENTERED SHEET'),
+        );
+        // Must be centered at x = 420 (half of 840), NOT pinned to left 210!
+        expect(sheetCenter.dx, closeTo(420, 1));
+      },
+    );
   });
 }

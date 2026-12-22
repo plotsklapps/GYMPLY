@@ -33,8 +33,10 @@ import 'package:signals/signals_flutter.dart';
 /// Primary app shell hosting the workout timers, tabbed content screens
 /// (Feed, Statistics, Workout, Exercises), and bottom action bar.
 ///
-/// Automatically switches between a portrait phone layout and a split-pane
-/// wide-landscape tablet/desktop layout at 600dp width.
+/// Automatically switches between a compact phone layout and a split-pane
+/// tablet/foldable/desktop layout at 600dp width (covering unfolded book-style
+/// foldables such as iPhone Duo at 669pt and Samsung Fold 8 at 924dp in both
+/// portrait and landscape orientations).
 class HomeScreen extends SignalStatefulWidget {
   /// Creates the main [HomeScreen].
   const HomeScreen({super.key});
@@ -171,8 +173,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  // Width threshold (dp/pt) separating compact phone/cover screens (<= 480dp)
+  // from unfolded small foldables (iPhone Duo 669pt, Z Fold 673–924dp),
+  // tablets (iPad Mini 744pt+), and desktop/PWA windows.
   static const double _tabletBreakpoint = 600;
-  static const double _minSidebarWidth = 240;
+  static const double _minSidebarWidth = 216;
   static const double _maxSidebarWidth = 360;
 
   TabBar _buildTabBar(
@@ -470,10 +475,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       },
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          final bool isWideLandscape =
-              constraints.maxWidth >= _tabletBreakpoint &&
-              constraints.maxWidth > constraints.maxHeight;
-          if (isWideLandscape) {
+          // Trigger split-pane tablet layout whenever available width reaches
+          // 600dp, including unfolded foldables held upright in portrait
+          // (where width >= 600dp even though width < height).
+          final bool useTabletLayout =
+              constraints.maxWidth >= _tabletBreakpoint;
+          if (useTabletLayout) {
             return _buildTabletScaffold(
               context,
               theme,

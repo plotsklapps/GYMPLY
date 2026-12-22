@@ -204,7 +204,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       body: Column(
         children: <Widget>[
           SizedBox(
-            height: 100,
+            height: 108,
             child: PageView.builder(
               controller: _pageController,
               itemCount: quarterCount,
@@ -216,9 +216,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 final int year = absoluteQuarter ~/ 4;
                 final int quarterInYear = absoluteQuarter % 4;
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  padding: const EdgeInsets.fromLTRB(32, 6, 32, 0),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: List<Widget>.generate(3, (int monthInQuarter) {
                       final int month =
                           (quarterInYear * 3) + monthInQuarter + 1;

@@ -30,11 +30,15 @@ class TotalTimerWidget extends SignalWidget {
             // Unrestricted for now.
           },
           style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          child: Text(
-            formattedTime,
-            style: theme.textTheme.displayLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formattedTime,
+              maxLines: 1,
+              style: theme.textTheme.displayLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),

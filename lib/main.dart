@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:gymply/hive_registrar.g.dart';
 import 'package:gymply/screens/home_screen.dart';
@@ -11,6 +9,7 @@ import 'package:gymply/screens/onboarding_screen.dart';
 import 'package:gymply/services/bodymetrics_service.dart';
 import 'package:gymply/services/cloudsync_service.dart';
 import 'package:gymply/services/connectivity_service.dart';
+import 'package:gymply/services/display_service.dart';
 import 'package:gymply/services/donation_service.dart';
 import 'package:gymply/services/exercise_service.dart';
 import 'package:gymply/services/hive_service.dart';
@@ -31,53 +30,8 @@ void main() async {
   // Mandatory Flutter framework binding.
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Set edge-to-edge UI.
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-
-  // Set style.
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
-      statusBarColor: Colors.transparent,
-      statusBarBrightness: Brightness.dark,
-      statusBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  // On iOS/iPadOS, Info.plist natively locks iPhone to portrait and iPad to
-  // landscape (UISupportedInterfaceOrientations~ipad), so avoid calling
-  // setPreferredOrientations before the first frame where view.physicalSize
-  // can still be Size.zero on Simulator. On Android, use display.size (always
-  // populated at cold start) to lock phones to portrait and tablets (>= 600dp)
-  // to landscape. On Web, the browser controls orientation and LayoutBuilder
-  // adapts automatically.
-  if (!kIsWeb && Platform.isAndroid) {
-    final FlutterView? view =
-        WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
-        ? WidgetsBinding.instance.platformDispatcher.views.first
-        : null;
-    final double dpr = view?.display.devicePixelRatio ?? 0;
-    final double shortestSide = view != null && dpr > 0
-        ? (view.display.size / dpr).shortestSide
-        : 0;
-    // Use 530dp threshold so compact 8.7" Android tablets (e.g. Samsung Tab
-    // A11 at 800x1340, ~533–600dp depending on Screen Zoom) always lock to
-    // landscape while all phones (<= 480dp) stay strictly portrait.
-    final bool isTablet = shortestSide >= 530;
-
-    await SystemChrome.setPreferredOrientations(
-      isTablet
-          ? <DeviceOrientation>[
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]
-          : <DeviceOrientation>[
-              DeviceOrientation.portraitUp,
-              DeviceOrientation.portraitDown,
-            ],
-    );
-  }
+  // Configure edge-to-edge chrome and adaptive phone/foldable/tablet display.
+  await displayService.init();
 
   // Initialize Hive CE.
   await Hive.initFlutter();
@@ -111,7 +65,7 @@ void main() async {
   await nostrService.init();
 
   // NotificationService initializes timer service channel and registers
-  // task data callback for two-way service ↔ UI communication on Android.
+  // task data callback for two-way service <-> UI communication on Android.
   if (!kIsWeb && Platform.isAndroid) {
     FlutterForegroundTask.initCommunicationPort();
   }
@@ -143,6 +97,8 @@ class MainEntry extends SignalWidget {
         scrollBehavior: appScrollBehavior,
         // Theming fully done with flex_color_scheme package.
         theme: cThemeData.value,
+        // Center modal sheets & dialogs on unfolded continuous foldables.
+        builder: DisplayService.wrapFoldableMediaQuery,
         // First time users get an onboarding.
         home: sOnboardingCompleted.value
             ? const HomeScreen()

@@ -1060,13 +1060,23 @@ class NostrService {
   }
 
   // Kill subscriptions.
+  // Initiate `.cancel()` and null the fields synchronously BEFORE awaiting so
+  // an immediate remount (such as a foldable switching phone <-> tablet
+  // scaffold trees) can start fresh subscriptions without racing with teardown.
   Future<void> stopFeedSubscriptions() async {
     _engagementDebounce?.cancel();
-    await _feedSubscription?.cancel();
-    await _cancelFollowingFeedSubscriptions();
-    await _reactionSubscription?.cancel();
+    final Future<void>? cancelFeed = _feedSubscription?.cancel();
+    final Future<void>? cancelReaction = _reactionSubscription?.cancel();
+    final List<Future<void>> cancelFollowing = _followingFeedSubscriptions
+        .map((StreamSubscription<Nip01Event> sub) => sub.cancel())
+        .toList();
     _feedSubscription = null;
     _reactionSubscription = null;
+    _followingFeedSubscriptions.clear();
+
+    await cancelFeed;
+    await Future.wait(cancelFollowing);
+    await cancelReaction;
   }
 
   // Refresh Feed.

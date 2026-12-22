@@ -48,8 +48,9 @@ class MonthStat extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const SizedBox(height: 4),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: <Widget>[
                   Flexible(
                     child: Text(
@@ -71,6 +72,7 @@ class MonthStat extends StatelessWidget {
                   ],
                 ],
               ),
+              const SizedBox(height: 4),
               // 7-column Grid for aligned monthly dots (Mon-Sun).
               GridView.builder(
                 shrinkWrap: true,

@@ -124,6 +124,15 @@ void main() {
         expect(find.text('Nov'), findsOneWidget);
         expect(find.text('Dec'), findsOneWidget);
 
+        // Even though Nov 2026 spans 6 calendar rows while Oct and Dec span 5,
+        // all three month headers must align horizontally on the exact same
+        // top Y-coordinate.
+        final double octTop = tester.getTopLeft(find.text('Oct')).dy;
+        final double novTop = tester.getTopLeft(find.text('Nov')).dy;
+        final double decTop = tester.getTopLeft(find.text('Dec')).dy;
+        expect(novTop, equals(octTop));
+        expect(decTop, equals(octTop));
+
         // Swipe left (forward in time) into Q1 2027.
         final Finder pageView = find.byType(PageView);
         await tester.fling(pageView, const Offset(-300, 0), 1000);

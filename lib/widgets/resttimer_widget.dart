@@ -35,12 +35,16 @@ class RestTimerWidget extends SignalWidget {
             );
           },
           style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          child: Text(
-            formattedTime,
-            style: theme.textTheme.displayLarge?.copyWith(
-              color: theme.colorScheme.secondary,
-              fontWeight: FontWeight.bold,
-              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formattedTime,
+              maxLines: 1,
+              style: theme.textTheme.displayLarge?.copyWith(
+                color: theme.colorScheme.secondary,
+                fontWeight: FontWeight.bold,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
