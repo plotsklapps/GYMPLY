@@ -74,6 +74,15 @@ class NostrService {
     'wss://relay.snort.social',
   ];
 
+  // Dedicated Nostr profile indexer relays (kind 0, 3, 10002).
+  // Queried as a fast fallback whenever general feed relays do not store an
+  // author's kind-0 profile metadata (e.g. profiles archived on purplepag.es).
+  final List<String> _metadataIndexerRelays = <String>[
+    'wss://purplepag.es',
+    'wss://user.kindpag.es',
+    'wss://indexer.coracle.social',
+  ];
+
   // Static list of reliable Blossom servers for image hosting.
   final List<String> _defaultBlossomServers = <String>[
     'https://blossom.primal.net',
@@ -268,7 +277,9 @@ class NostrService {
     }
   }
 
-  // Load profile for a specific pubkey (hex or npub).
+  // Load profile for a specific pubkey (hex or npub), falling back to
+  // dedicated Nostr profile indexer relays (e.g. purplepag.es) if general
+  // feed relays do not hold a kind-0 profile event for this author.
   Future<Metadata?> getMetadataForPubkey(
     String pubkey, {
     bool silent = false,
@@ -277,10 +288,23 @@ class NostrService {
         ? Nip19.decode(pubkey)
         : pubkey;
     try {
-      // Load metadata from NDK with a timeout to prevent hanging.
-      return await _ndk.metadata
-          .loadMetadata(hex)
-          .timeout(const Duration(seconds: 5));
+      // 1. Try NDK cache + general relays first.
+      Metadata? meta;
+      try {
+        meta = await _ndk.metadata
+            .loadMetadata(hex)
+            .timeout(const Duration(seconds: 5));
+      } on Object catch (e) {
+        _logger.w('Primary metadata lookup failed for $pubkey: $e');
+      }
+
+      if (_hasUsableProfileMetadata(meta)) {
+        return meta;
+      }
+
+      // 2. Fallback to dedicated profile indexer relays (kind 0).
+      final Metadata? indexedMeta = await _fetchMetadataFromIndexers(hex);
+      return indexedMeta ?? meta;
     } on Object catch (e) {
       // Log error.
       _logger.w('Failed to load metadata for $pubkey: $e');
@@ -294,7 +318,53 @@ class NostrService {
     }
   }
 
-  // Load OWN metadata.
+  bool _hasUsableProfileMetadata(Metadata? meta) {
+    if (meta == null) return false;
+    final bool hasName =
+        (meta.name?.trim().isNotEmpty ?? false) ||
+        (meta.displayName?.trim().isNotEmpty ?? false);
+    final bool hasPicture = meta.picture?.trim().isNotEmpty ?? false;
+    return hasName || hasPicture;
+  }
+
+  // Queries dedicated profile indexer relays directly for the newest kind-0
+  // metadata event of [pubkeyHex].
+  Future<Metadata?> _fetchMetadataFromIndexers(String pubkeyHex) async {
+    try {
+      final List<Nip01Event> events = await _ndk.requests
+          .query(
+            name: 'gymply-metadata-indexer',
+            explicitRelays: _metadataIndexerRelays,
+            cacheRead: false,
+            timeout: const Duration(seconds: 4),
+            filter: Filter(
+              kinds: <int>[Metadata.kKind],
+              authors: <String>[pubkeyHex],
+              limit: 3,
+            ),
+          )
+          .future
+          .timeout(const Duration(seconds: 5));
+
+      Nip01Event? newest;
+      for (final Nip01Event event in events) {
+        if (event.kind != Metadata.kKind || event.pubKey != pubkeyHex) {
+          continue;
+        }
+        if (newest == null || event.createdAt > newest.createdAt) {
+          newest = event;
+        }
+      }
+      if (newest == null) return null;
+      return Metadata.fromEvent(newest);
+    } on Object catch (e) {
+      _logger.w('Indexer metadata fallback failed for $pubkeyHex: $e');
+      return null;
+    }
+  }
+
+  // Load OWN metadata and keep sFeedMetadata in sync so own posts render
+  // immediately without a duplicate metadata round-trip.
   Future<void> fetchMetadata({bool silent = false}) async {
     if (sNpub.value == null) return;
 
@@ -306,6 +376,14 @@ class NostrService {
     if (meta != null) {
       // Set Signal with fetched metadata.
       sMetadata.value = meta;
+      final String myPubkey = currentPubkeyHex;
+      if (myPubkey.isNotEmpty) {
+        final Map<String, Metadata> newMap = Map<String, Metadata>.from(
+          sFeedMetadata.value,
+        );
+        newMap[myPubkey] = meta;
+        sFeedMetadata.value = newMap;
+      }
 
       // Log success.
       _logger.i('Metadata fetched successfully: $meta');
@@ -1029,10 +1107,17 @@ class NostrService {
     );
 
     try {
-      // Use NDK broadcast. This is polite to the network as it handles
-      // relay-specific failures in the background.
+      // Broadcast NIP-65 relay list to both GYMPLY's default relays and
+      // dedicated profile indexers (purplepag.es, user.kindpag.es, etc.) so
+      // newly generated accounts remain globally discoverable.
       await _ndk.broadcast
-          .broadcast(nostrEvent: relayListEvent)
+          .broadcast(
+            nostrEvent: relayListEvent,
+            specificRelays: <String>{
+              ..._defaultRelays,
+              ..._metadataIndexerRelays,
+            },
+          )
           .broadcastDoneFuture;
       _logger.i('NIP-65 Relay list successfully published to the network.');
     } on Object catch (e) {
@@ -1046,15 +1131,42 @@ class NostrService {
     // Illegal action.
     if (sNpub.value == null) return;
 
-    // Broadcast metadata update.
+    // Broadcast metadata update to the user's write relays + bootstrap relays.
     final Metadata updated = await _ndk.metadata.broadcastMetadata(metadata);
+
+    // Mirror the kind-0 profile to dedicated profile indexers (purplepag.es,
+    // user.kindpag.es, indexer.coracle.social) so brand-new GYMPLY accounts
+    // are archived permanently even if large relays spam-filter 0-follower
+    // profiles.
+    unawaited(
+      _ndk.broadcast
+          .broadcast(
+            nostrEvent: updated.toEvent(),
+            specificRelays: _metadataIndexerRelays,
+          )
+          .broadcastDoneFuture
+          .then(
+            (_) {},
+            onError: (Object e) {
+              _logger.w('Profile indexer mirror skipped: $e');
+            },
+          ),
+    );
 
     // Best Practice: Also broadcast relay list (NIP-65) whenever profile is
     // updated to ensure global discoverability.
     unawaited(publishRelayList());
 
-    // Set Signal.
+    // Set Signals (keep sFeedMetadata in sync with own updated profile).
     sMetadata.value = updated;
+    final String myPubkey = currentPubkeyHex;
+    if (myPubkey.isNotEmpty) {
+      final Map<String, Metadata> newMap = Map<String, Metadata>.from(
+        sFeedMetadata.value,
+      );
+      newMap[myPubkey] = updated;
+      sFeedMetadata.value = newMap;
+    }
 
     // Log success.
     _logger.i('Metadata updated successfully');

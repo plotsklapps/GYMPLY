@@ -101,11 +101,16 @@ class ThreadedComment {
 /// deterministically in unit tests.
 abstract final class NostrFeedHelper {
   /// Returns a human-readable display label for [pubkey], preferring
-  /// `metadata.name` (when non-empty) and falling back to a shortened hex key.
+  /// `metadata.name`, then `metadata.displayName`, and falling back to a
+  /// shortened hex key when neither is set.
   static String displayName(String pubkey, {Metadata? metadata}) {
     final String? name = metadata?.name?.trim();
     if (name != null && name.isNotEmpty) {
       return name;
+    }
+    final String? displayName = metadata?.displayName?.trim();
+    if (displayName != null && displayName.isNotEmpty) {
+      return displayName;
     }
     final String shortKey = pubkey.substring(0, pubkey.length.clamp(0, 8));
     return 'User $shortKey';
